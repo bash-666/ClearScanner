@@ -20,6 +20,7 @@ import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -184,6 +185,11 @@ fun ScannerApp() {
     var screen by remember { mutableStateOf(Screen.Home) }
     var pendingCaptureFile by remember { mutableStateOf<File?>(null) }
     var edgeAdjustPageIndex by remember { mutableStateOf<Int?>(null) }
+    // Import into an existing document: the images go through Ajuste del
+    // borde -> filtros (Edit) and are appended as pages to this document
+    var importTargetDoc by remember { mutableStateOf<ScanDocument?>(null) }
+    var importQueue by remember { mutableStateOf<List<File>>(emptyList()) }
+    var saveTargetDoc by remember { mutableStateOf<ScanDocument?>(null) }
     var selectedDocument by remember { mutableStateOf<ScanDocument?>(null) }
     var viewerDoc by remember { mutableStateOf<ScanDocument?>(null) }
     var previewDoc by remember { mutableStateOf<ScanDocument?>(null) }
@@ -205,6 +211,65 @@ fun ScannerApp() {
     var showOcrDialog by remember { mutableStateOf(false) }
     val drawerState = androidx.compose.material3.rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
     val drawerScope = androidx.compose.runtime.rememberCoroutineScope()
+    // Double back-press to exit (only on Home); anywhere else the system
+    // back gesture / back button goes to the previous screen.
+    var lastBackPressMs by remember { mutableStateOf(0L) }
+    fun goBack() {
+        when (screen) {
+            Screen.Home -> {
+                if (drawerState.isOpen) {
+                    drawerScope.launch { drawerState.close() }
+                } else {
+                    val now = System.currentTimeMillis()
+                    if (now - lastBackPressMs < 2000) {
+                        (context as? android.app.Activity)?.finish()
+                    } else {
+                        lastBackPressMs = now
+                        Toast.makeText(context, "Pulsa de nuevo para salir", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            Screen.Camera -> {
+                screen = if (pages.isEmpty()) Screen.Home else Screen.Edit
+            }
+            Screen.EdgeAdjust -> {
+                val idx = edgeAdjustPageIndex
+                edgeAdjustPageIndex = null
+                pendingCaptureFile = null
+                if (importTargetDoc != null) {
+                    if (importQueue.isNotEmpty()) {
+                        pendingCaptureFile = importQueue.first()
+                        importQueue = importQueue.drop(1)
+                        screen = Screen.EdgeAdjust
+                    } else {
+                        importTargetDoc = null
+                        screen = Screen.DocumentDetail
+                    }
+                } else {
+                    screen = if (idx != null) Screen.Edit else Screen.Home
+                }
+            }
+            Screen.Edit -> {
+                pages.clear()
+                originalBackup.clear()
+                if (saveTargetDoc != null) {
+                    saveTargetDoc = null
+                    importTargetDoc = null
+                    importQueue = emptyList()
+                    screen = Screen.DocumentDetail
+                } else {
+                    screen = Screen.Home
+                }
+            }
+            Screen.DocumentDetail -> screen = Screen.Home
+            Screen.PdfViewer -> screen = Screen.DocumentDetail
+            Screen.Etiqueta -> screen = Screen.PdfViewer
+            Screen.Signature -> screen = Screen.Etiqueta
+            Screen.PdfPreview -> screen = Screen.Home
+            else -> screen = Screen.Home
+        }
+    }
+    BackHandler(enabled = true) { goBack() }
     var ocrText by remember { mutableStateOf("") }
     var ocrTitle by remember { mutableStateOf("") }
     var isProcessing by remember { mutableStateOf(false) }
@@ -218,7 +283,25 @@ fun ScannerApp() {
     fun currentDir(): File = currentFolder ?: rootDir()
 
     fun trashDir(): File {
-        return File(context.filesDir, "papelera").apply { mkdirs() }
+        // MUST be on the same storage as the documents: File.renameTo()
+        // fails silently across filesystems, and the docs live in
+        // getExternalFilesDir while the old trash lived in filesDir.
+        // That is why delete only showed the toast and nothing moved.
+        return File(rootDir().parentFile, "papelera").apply { mkdirs() }
+    }
+
+    private fun moveToTrash(source: File, dest: File): Boolean {
+        if (dest.exists()) dest.deleteRecursively()
+        if (source.renameTo(dest)) return true
+        // Fallback when rename is not possible: copy + delete
+        return try {
+            if (source.isDirectory) source.copyRecursively(dest, overwrite = true)
+            else source.copyTo(dest, overwrite = true)
+            source.deleteRecursively()
+            dest.exists()
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun refresh() {
@@ -326,8 +409,51 @@ fun ScannerApp() {
             return
         }
         isProcessing = true
+        val targetDoc = saveTargetDoc
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                if (targetDoc != null) {
+                    // Append the pages to the existing document
+                    val docDir = targetDoc.dir
+                    val existingPages = docDir.listFiles { f -> f.name.startsWith("page_") && f.name.endsWith(".jpg") }
+                        ?.sortedBy { it.name }?.toMutableList() ?: mutableListOf()
+                    val startIndex = existingPages.size
+                    pages.forEachIndexed { i, src ->
+                        val dest = File(docDir, "page_${startIndex + i + 1}.jpg")
+                        src.copyTo(dest, overwrite = true)
+                        existingPages.add(dest)
+                    }
+                    if (!File(docDir, "thumb.jpg").exists() && existingPages.isNotEmpty()) {
+                        val bmp = decodeScaled(existingPages.first(), 400)
+                        if (bmp != null) {
+                            FileOutputStream(File(docDir, "thumb.jpg")).use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+                            bmp.recycle()
+                        }
+                    }
+                    val pdfOut = File(docDir, "output.pdf")
+                    PdfGenerator.createPdf(existingPages, pdfOut)
+                    withContext(Dispatchers.Main) {
+                        pages.clear()
+                        originalBackup.clear()
+                        filterMode = FilterMode.Original
+                        isProcessing = false
+                        refresh()
+                        selectedDocument = documents.firstOrNull { it.dir.absolutePath == targetDoc.dir.absolutePath }
+                        if (importQueue.isNotEmpty()) {
+                            // Next imported image: edge adjust -> filters
+                            pendingCaptureFile = importQueue.first()
+                            importQueue = importQueue.drop(1)
+                            importTargetDoc = targetDoc
+                            saveTargetDoc = null
+                            screen = Screen.EdgeAdjust
+                        } else {
+                            saveTargetDoc = null
+                            screen = Screen.DocumentDetail
+                            Toast.makeText(context, "Página agregada al documento", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    return@launch
+                }
                 val parent = currentDir()
                 val name = nextDocName()
                 val docDir = File(parent, name).apply { mkdirs() }
@@ -386,6 +512,15 @@ fun ScannerApp() {
                 isProcessing = false
                 if (added.isEmpty()) {
                     Toast.makeText(context, "No se pudieron importar las imágenes", Toast.LENGTH_SHORT).show()
+                } else if (screen == Screen.DocumentDetail && selectedDocument != null) {
+                    // Import into the open document: first image goes through
+                    // Ajuste del borde and then the filters (Edit); the rest
+                    // wait in the queue and follow one by one.
+                    importTargetDoc = selectedDocument
+                    importQueue = added.drop(1)
+                    pendingCaptureFile = added.first()
+                    edgeAdjustPageIndex = null
+                    screen = Screen.EdgeAdjust
                 } else {
                     pages.clear()
                     pages.addAll(added)
@@ -583,26 +718,29 @@ fun ScannerApp() {
     }
 
     fun deleteDocuments(docs: List<ScanDocument>) {
+        var moved = 0
         docs.forEach { doc ->
             try {
-                val dest = File(trashDir(), doc.dir.name)
-                if (dest.exists()) dest.deleteRecursively()
-                if (doc.isFolder) {
-                    doc.dir.renameTo(dest)
+                val movedOk = if (doc.isFolder) {
+                    moveToTrash(doc.dir, File(trashDir(), doc.dir.name))
                 } else if (doc.pdfFile != null && doc.pdfFile!!.parentFile == doc.dir && doc.dir.name == doc.name) {
-                    doc.dir.renameTo(dest)
+                    moveToTrash(doc.dir, File(trashDir(), doc.dir.name))
                 } else {
                     doc.pdfFile?.let { file ->
-                        val target = File(trashDir(), file.name)
-                        file.renameTo(target)
-                    }
+                        moveToTrash(file, File(trashDir(), file.name))
+                    } ?: false
                 }
+                if (movedOk) moved++
             } catch (_: Exception) { }
         }
         selected.clear()
         selectionMode = false
         refresh()
-        Toast.makeText(context, "Movido a la papelera", Toast.LENGTH_SHORT).show()
+        if (moved > 0) {
+            Toast.makeText(context, "Movido a la papelera", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(context, "No se pudo mover a la papelera", Toast.LENGTH_LONG).show()
+        }
     }
 
     var renameTarget by remember { mutableStateOf<ScanDocument?>(null) }
@@ -949,7 +1087,7 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 1.9.3",
+                        "Versión 1.9.4",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
@@ -1192,20 +1330,42 @@ fun ScannerApp() {
                         imageFile = file,
                         onConfirm = { cropped ->
                             val idx = edgeAdjustPageIndex
-                            if (idx != null && idx < pages.size) {
+                            if (importTargetDoc != null) {
+                                pages.clear()
+                                pages.add(cropped)
+                                saveTargetDoc = importTargetDoc
+                                importTargetDoc = null
+                                edgeAdjustPageIndex = null
+                                pendingCaptureFile = null
+                                screen = Screen.Edit
+                            } else if (idx != null && idx < pages.size) {
                                 pages[idx] = cropped
+                                edgeAdjustPageIndex = null
+                                pendingCaptureFile = null
+                                screen = Screen.Edit
                             } else {
                                 pages.add(cropped)
+                                edgeAdjustPageIndex = null
+                                pendingCaptureFile = null
+                                screen = Screen.Edit
                             }
-                            edgeAdjustPageIndex = null
-                            pendingCaptureFile = null
-                            screen = Screen.Edit
                         },
                         onCancel = {
                             val idx = edgeAdjustPageIndex
                             edgeAdjustPageIndex = null
                             pendingCaptureFile = null
-                            screen = if (idx != null) Screen.Edit else Screen.Home
+                            if (importTargetDoc != null) {
+                                if (importQueue.isNotEmpty()) {
+                                    pendingCaptureFile = importQueue.first()
+                                    importQueue = importQueue.drop(1)
+                                    screen = Screen.EdgeAdjust
+                                } else {
+                                    importTargetDoc = null
+                                    screen = Screen.DocumentDetail
+                                }
+                            } else {
+                                screen = if (idx != null) Screen.Edit else Screen.Home
+                            }
                         }
                     )
                 }
@@ -1217,7 +1377,15 @@ fun ScannerApp() {
                 isProcessing = isProcessing,
                 onBack = {
                     pages.clear()
-                    screen = Screen.Home
+                    originalBackup.clear()
+                    if (saveTargetDoc != null) {
+                        saveTargetDoc = null
+                        importTargetDoc = null
+                        importQueue = emptyList()
+                        screen = Screen.DocumentDetail
+                    } else {
+                        screen = Screen.Home
+                    }
                 },
                 onAddPhoto = { screen = Screen.Camera },
                 onImport = { importImagesLauncher.launch(arrayOf("image/*")) },
@@ -1286,7 +1454,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "1.9.3", onBack = { screen = Screen.Home })
+                AboutScreen(version = "1.9.4", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument
