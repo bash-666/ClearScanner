@@ -93,6 +93,7 @@ fun PdfPreviewScreen(
     var scaleMode by remember { mutableStateOf(PdfGenerator.ScaleMode.FitPage) }
     var isProcessing by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableStateOf(0) }
+    var wmPreview by remember { mutableStateOf<WatermarkPreview?>(null) }
 
     val pageFiles = remember(doc.dir.absolutePath, refreshKey) {
         doc.dir.listFiles { f -> f.name.startsWith("page_") && f.name.endsWith(".jpg") }
@@ -291,7 +292,8 @@ fun PdfPreviewScreen(
             Column {
                 if (showWatermarkSheet) {
                     WatermarkEditorPanel(
-                        onClose = { showWatermarkSheet = false },
+                        onClose = { showWatermarkSheet = false; wmPreview = null },
+                        onPreviewChange = { wmPreview = it },
                         onApplyText = { text, fontName, sizePx, color, opacity, rotation, cols, rows ->
                             showWatermarkSheet = false
                             applyWatermarkToPdf(text, null, fontName, sizePx, color, opacity, rotation, cols, rows)
@@ -351,8 +353,36 @@ fun PdfPreviewScreen(
             } else {
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                     itemsIndexed(pageFiles) { index, file ->
-                        val bmp = remember(file.absolutePath + file.lastModified() + refreshKey) {
-                            decodeScaled(file, 1200)
+                        val wm = wmPreview
+                        val bmp = remember(file.absolutePath + file.lastModified() + refreshKey + wm) {
+                            val base = decodeScaled(file, 1200) ?: return@remember null
+                            if (wm == null) {
+                                base
+                            } else if (wm.text != null) {
+                                val result = WatermarkHelper.applyTextWatermark(
+                                    base, wm.text, WatermarkHelper.typefaceFor(wm.fontName),
+                                    wm.sizePx, wm.color, wm.opacity, wm.rotation, wm.cols, wm.rows
+                                )
+                                if (result !== base) base.recycle()
+                                result
+                            } else if (wm.imageUri != null) {
+                                val wmBmp = try {
+                                    val stream = context.contentResolver.openInputStream(wm.imageUri)
+                                    val decoded = BitmapFactory.decodeStream(stream)
+                                    stream?.close()
+                                    decoded
+                                } catch (e: Exception) { null }
+                                if (wmBmp != null) {
+                                    val result = WatermarkHelper.applyImageWatermark(base, wmBmp, wm.opacity, wm.rotation, wm.cols, wm.rows)
+                                    wmBmp.recycle()
+                                    if (result !== base) base.recycle()
+                                    result
+                                } else {
+                                    base
+                                }
+                            } else {
+                                base
+                            }
                         }
                         Box(
                             modifier = Modifier
@@ -390,10 +420,23 @@ fun PdfPreviewScreen(
     }
 }
 
+data class WatermarkPreview(
+    val text: String?,
+    val imageUri: Uri?,
+    val fontName: String,
+    val sizePx: Float,
+    val color: Int,
+    val opacity: Int,
+    val rotation: Float,
+    val cols: Int,
+    val rows: Int
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WatermarkEditorPanel(
     onClose: () -> Unit,
+    onPreviewChange: (WatermarkPreview?) -> Unit,
     onApplyText: (String, String, Float, Int, Int, Float, Int, Int) -> Unit,
     onApplyImage: (Uri, Int, Float, Int, Int) -> Unit
 ) {
@@ -404,7 +447,7 @@ private fun WatermarkEditorPanel(
     var fontSize by remember { mutableStateOf(32f) }
     var watermarkColor by remember { mutableStateOf(AndroidColor.GRAY) }
     var opacity by remember { mutableStateOf(32f) }
-    var cols by remember { mutableStateOf(4f) }
+    var cols by remember { mutableStateOf(6f) }
     var rows by remember { mutableStateOf(4f) }
     var rotation by remember { mutableStateOf(45f) }
     var editorTab by remember { mutableStateOf(0) }
@@ -418,6 +461,30 @@ private fun WatermarkEditorPanel(
         if (uri != null) {
             imageUri = uri
             watermarkType = "Imagen"
+        }
+    }
+
+    // Live preview: report current watermark settings so the PDF pages show it
+    androidx.compose.runtime.LaunchedEffect(
+        watermarkType, watermarkText, fontName, fontSize, watermarkColor,
+        opacity, cols, rows, rotation, imageUri, watermarkEnabled
+    ) {
+        if (watermarkType != null && watermarkEnabled) {
+            onPreviewChange(
+                WatermarkPreview(
+                    text = if (watermarkType == "Texto") watermarkText else null,
+                    imageUri = if (watermarkType == "Imagen") imageUri else null,
+                    fontName = fontName,
+                    sizePx = fontSize * 3,
+                    color = watermarkColor,
+                    opacity = opacity.toInt(),
+                    rotation = rotation,
+                    cols = cols.toInt(),
+                    rows = rows.toInt()
+                )
+            )
+        } else {
+            onPreviewChange(null)
         }
     }
 
@@ -655,7 +722,7 @@ private fun WatermarkEditorPanel(
                     }
                 }
                 2 -> {
-                    val patterns = listOf(1 to 1, 2 to 2, 3 to 3, 4 to 4, 2 to 3, 3 to 2, 1 to 2, 2 to 1, 4 to 3)
+                    val patterns = listOf(2 to 2, 3 to 2, 4 to 2, 2 to 3, 3 to 3, 4 to 3, 2 to 4, 3 to 4, 4 to 4)
                     Column {
                         patterns.chunked(3).forEach { rowPatterns ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
@@ -670,7 +737,19 @@ private fun WatermarkEditorPanel(
                                             .clickable { cols = pc.toFloat(); rows = pr.toFloat() },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text("${pc}x$pr", color = Color.White)
+                                        Canvas(modifier = Modifier.size(40.dp)) {
+                                            val cw = size.width / pc
+                                            val ch = size.height / pr
+                                            for (r in 0 until pr) {
+                                                for (c in 0 until pc) {
+                                                    drawRect(
+                                                        color = androidx.compose.ui.graphics.Color.White,
+                                                        topLeft = androidx.compose.ui.geometry.Offset(c * cw + 2f, r * ch + 2f),
+                                                        size = androidx.compose.ui.geometry.Size(cw - 4f, ch - 4f)
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }

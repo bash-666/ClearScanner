@@ -68,6 +68,9 @@ import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Description
@@ -77,6 +80,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -113,11 +117,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -138,7 +144,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Screen { Home, Camera, EdgeAdjust, Edit, DocumentDetail, PdfViewer, Etiqueta, PdfPreview }
+private enum class Screen { Home, Camera, EdgeAdjust, Edit, DocumentDetail, PdfViewer, Etiqueta, PdfPreview, Signature }
 private enum class FilterMode { Original, Grises, BlancoNegro, Contraste, Foto, Doc, Claro, Color }
 private enum class SortMode { FechaDesc, FechaAsc, Nombre, Tamano }
 
@@ -165,6 +171,7 @@ fun ScannerApp() {
     var previewDoc by remember { mutableStateOf<ScanDocument?>(null) }
     var viewerPageIndex by remember { mutableStateOf(0) }
     var etiquetaPageFile by remember { mutableStateOf<File?>(null) }
+    var pendingSignature by remember { mutableStateOf<File?>(null) }
     val pages = remember { mutableStateListOf<File>() }
     val originalBackup = remember { mutableMapOf<String, File>() }
     val documents = remember { mutableStateListOf<ScanDocument>() }
@@ -417,7 +424,7 @@ fun ScannerApp() {
                     val filtered = when (mode) {
                         FilterMode.Original -> bmp
                         FilterMode.Grises -> ImageFilters.grayscale(bmp)
-                        FilterMode.BlancoNegro -> ImageFilters.blackWhite(bmp)
+                        FilterMode.BlancoNegro -> ImageFilters.grayscale(bmp) // B/N = gris suave, no umbral binario
                         FilterMode.Contraste -> ImageFilters.enhanceContrast(bmp)
                         FilterMode.Foto -> ImageFilters.enhanceContrast(bmp)
                         FilterMode.Doc -> ImageFilters.docFilter(bmp)
@@ -1230,9 +1237,21 @@ fun ScannerApp() {
                     EtiquetaScreen(
                         pageFile = file,
                         onBack = { screen = Screen.PdfViewer },
-                        onDone = { screen = Screen.PdfViewer }
+                        onDone = { screen = Screen.PdfViewer },
+                        signatureFile = pendingSignature,
+                        onSignatureConsumed = { pendingSignature = null },
+                        onCreateSignature = { screen = Screen.Signature }
                     )
                 }
+            }
+            Screen.Signature -> {
+                SignatureScreen(
+                    onBack = { screen = Screen.Etiqueta },
+                    onDone = { file ->
+                        pendingSignature = file
+                        screen = Screen.Etiqueta
+                    }
+                )
             }
         }
     }
@@ -1642,6 +1661,13 @@ private fun EditScreen(
                 FilterMode.Claro to "Claro"
             ).forEach { (mode, label) ->
                 val selected = filterMode == mode
+                val icon = when (mode) {
+                    FilterMode.Original -> Icons.Default.Image
+                    FilterMode.Foto -> Icons.Default.PhotoLibrary
+                    FilterMode.Doc -> Icons.Default.Description
+                    FilterMode.Claro -> Icons.Default.WbSunny
+                    else -> Icons.Default.Image
+                }
                 Column(
                     modifier = Modifier
                         .background(
@@ -1649,9 +1675,10 @@ private fun EditScreen(
                             androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
                         )
                         .clickable { onFilter(mode) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    Icon(icon, contentDescription = label, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(20.dp))
                     Text(label, color = androidx.compose.ui.graphics.Color.White, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
                 }
             }
@@ -1666,6 +1693,7 @@ private fun EditScreen(
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Icon(Icons.Default.Palette, contentDescription = "Color", tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(20.dp))
                 Text(
                     if (filterMode == FilterMode.BlancoNegro) "B/N" else "Color",
                     color = androidx.compose.ui.graphics.Color.White,
@@ -2560,7 +2588,10 @@ private fun PdfViewerScreen(
 private fun EtiquetaScreen(
     pageFile: File,
     onBack: () -> Unit,
-    onDone: () -> Unit
+    onDone: () -> Unit,
+    signatureFile: File? = null,
+    onSignatureConsumed: () -> Unit = {},
+    onCreateSignature: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var bitmap by remember(pageFile.absolutePath) {
@@ -2569,15 +2600,63 @@ private fun EtiquetaScreen(
     var isEraser by remember { mutableStateOf(false) }
     var penColor by remember { mutableStateOf(android.graphics.Color.BLACK) }
     var penSize by remember { mutableStateOf(8f) }
+    var penOpacity by remember { mutableStateOf(100f) }
     var showPlusMenu by remember { mutableStateOf(false) }
+    var sigBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var sigCenter by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
+    var sigScale by remember { mutableStateOf(1f) }
+    var sigRotation by remember { mutableStateOf(0f) }
+    var sigSelected by remember { mutableStateOf(true) }
+    var sigColor by remember { mutableStateOf(android.graphics.Color.BLACK) }
     var imageSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
     val undoStack = remember { mutableListOf<Bitmap>() }
+
+    androidx.compose.runtime.LaunchedEffect(signatureFile) {
+        if (signatureFile != null) {
+            val loaded = decodeScaled(signatureFile, 800)
+            if (loaded != null) {
+                sigBitmap = loaded
+                sigCenter = Offset(0.5f, 0.5f)
+                sigScale = 1f
+                sigRotation = 0f
+                sigSelected = true
+            }
+            onSignatureConsumed()
+        }
+    }
 
     fun pushUndo() {
         bitmap?.let {
             undoStack.add(it.copy(Bitmap.Config.ARGB_8888, true))
             if (undoStack.size > 10) undoStack.removeAt(0)
         }
+    }
+
+    fun tintBitmap(src: Bitmap, color: Int): Bitmap {
+        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(out)
+        val paint = android.graphics.Paint()
+        canvas.drawBitmap(src, 0f, 0f, paint)
+        paint.colorFilter = android.graphics.PorterDuffColorFilter(color, android.graphics.PorterDuff.Mode.SRC_IN)
+        canvas.drawBitmap(src, 0f, 0f, paint)
+        return out
+    }
+
+    fun compositeSignature(base: Bitmap): Bitmap {
+        val sig = sigBitmap ?: return base
+        val out = base.copy(Bitmap.Config.ARGB_8888, true)
+        val canvas = android.graphics.Canvas(out)
+        val matrix = android.graphics.Matrix()
+        val sigW = base.width * 0.4f * sigScale
+        val sigH = sigW * sig.height / sig.width
+        matrix.postScale(sigW / sig.width, sigH / sig.height)
+        matrix.postRotate(sigRotation)
+        matrix.postTranslate(
+            sigCenter.x * base.width - sigW / 2f,
+            sigCenter.y * base.height - sigH / 2f
+        )
+        canvas.drawBitmap(sig, matrix, null)
+        return out
     }
 
     Scaffold(
@@ -2643,7 +2722,7 @@ private fun EtiquetaScreen(
                                 leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                                 onClick = {
                                     showPlusMenu = false
-                                    Toast.makeText(context, "Próximamente", Toast.LENGTH_SHORT).show()
+                                    onCreateSignature()
                                 }
                             )
                             DropdownMenuItem(
@@ -2692,6 +2771,37 @@ private fun EtiquetaScreen(
                     )
                     Text("${penSize.toInt()}", color = androidx.compose.ui.graphics.Color.White)
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Opacidad", color = androidx.compose.ui.graphics.Color.White)
+                    Spacer(Modifier.width(8.dp))
+                    Slider(
+                        value = penOpacity,
+                        onValueChange = { penOpacity = it },
+                        valueRange = 0f..100f,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("${penOpacity.toInt()}", color = androidx.compose.ui.graphics.Color.White)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "HECHO",
+                        color = androidx.compose.ui.graphics.Color.White,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable {
+                            val bmp = bitmap ?: return@clickable
+                            CoroutineScope(Dispatchers.IO).launch {
+                                try {
+                                    val finalBmp = compositeSignature(bmp)
+                                    FileOutputStream(pageFile).use { finalBmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                                    if (finalBmp !== bmp) finalBmp.recycle()
+                                    withContext(Dispatchers.Main) {
+                                        Toast.makeText(context, "Guardado", Toast.LENGTH_SHORT).show()
+                                        onDone()
+                                    }
+                                } catch (e: Exception) {}
+                            }
+                        }.padding(8.dp)
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(
@@ -2714,7 +2824,13 @@ private fun EtiquetaScreen(
                                     androidx.compose.foundation.shape.CircleShape
                                 )
                                 .border(2.dp, if (penColor == c) androidx.compose.ui.graphics.Color(0xFF00ABA9) else androidx.compose.ui.graphics.Color.Transparent, androidx.compose.foundation.shape.CircleShape)
-                                .clickable { penColor = c; isEraser = false }
+                                .clickable {
+                                    penColor = c; isEraser = false
+                                    if (sigBitmap != null && sigSelected) {
+                                        sigBitmap = tintBitmap(sigBitmap!!, c)
+                                        sigColor = c
+                                    }
+                                }
                         )
                     }
                 }
@@ -2750,6 +2866,7 @@ private fun EtiquetaScreen(
                                                 color = if (isEraser) android.graphics.Color.WHITE else penColor
                                                 style = android.graphics.Paint.Style.FILL
                                                 isAntiAlias = true
+                                                alpha = (penOpacity * 255 / 100).toInt()
                                             }
                                             val radius = penSize * (bmp.width / imageSize.width)
                                             canvas.drawCircle(x.toFloat(), y.toFloat(), radius, paint)
@@ -2758,6 +2875,122 @@ private fun EtiquetaScreen(
                                 )
                             }
                     ) {}
+                    // Signature sticker overlay
+                    val sig = sigBitmap
+                    if (sig != null && imageSize.width > 0) {
+                        val stickerW = imageSize.width * 0.4f * sigScale
+                        val stickerH = stickerW * sig.height / sig.width
+                        val cx = sigCenter.x * imageSize.width
+                        val cy = sigCenter.y * imageSize.height
+                        val widthMm = (stickerW / imageSize.width * 210f)
+                        val heightMm = (stickerH / imageSize.height * 297f)
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .offset(
+                                        with(LocalDensity.current) { (cx - stickerW / 2f).toDp() },
+                                        with(LocalDensity.current) { (cy - stickerH / 2f).toDp() }
+                                    )
+                                    .size(
+                                        with(LocalDensity.current) { stickerW.toDp() },
+                                        with(LocalDensity.current) { stickerH.toDp() }
+                                    )
+                                    .graphicsLayer { rotationZ = sigRotation }
+                                    .border(
+                                        if (sigSelected) 2.dp else 0.dp,
+                                        if (sigSelected) androidx.compose.ui.graphics.Color.Green else androidx.compose.ui.graphics.Color.Transparent
+                                    )
+                                    .pointerInput(sig, sigScale, sigRotation) {
+                                        detectDragGestures(
+                                            onDragStart = { sigSelected = true },
+                                            onDrag = { change, _ ->
+                                                if (imageSize.width > 0) {
+                                                    sigCenter = Offset(
+                                                        (sigCenter.x * imageSize.width + change.position.x - change.previousPosition.x) / imageSize.width,
+                                                        (sigCenter.y * imageSize.height + change.position.y - change.previousPosition.y) / imageSize.height
+                                                    ).let { Offset(it.x.coerceIn(0.05f, 0.95f), it.y.coerceIn(0.05f, 0.95f)) }
+                                                }
+                                            }
+                                        )
+                                    }
+                            ) {
+                                Image(
+                                    bitmap = sig.asImageBitmap(),
+                                    contentDescription = "Firma",
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                if (sigSelected) {
+                                    // Size label
+                                    Text(
+                                        String.format("%.1f x %.1f mm", widthMm, heightMm),
+                                        color = androidx.compose.ui.graphics.Color.White,
+                                        modifier = Modifier
+                                            .align(Alignment.TopCenter)
+                                            .offset(y = (-24).dp)
+                                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.7f))
+                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                    )
+                                    // Delete handle (top-left)
+                                    IconButton(
+                                        onClick = { sigBitmap = null },
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .offset(x = (-16).dp, y = (-16).dp)
+                                            .size(28.dp)
+                                            .background(androidx.compose.ui.graphics.Color.Red, androidx.compose.foundation.shape.CircleShape)
+                                    ) {
+                                        Icon(Icons.Default.Remove, contentDescription = "Eliminar firma", tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(16.dp))
+                                    }
+                                    // Rotate handle (top-right)
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .offset(x = 16.dp, y = (-16).dp)
+                                            .size(28.dp)
+                                            .background(androidx.compose.ui.graphics.Color.Green, androidx.compose.foundation.shape.CircleShape)
+                                            .pointerInput(Unit) {
+                                                detectDragGestures(
+                                                    onDrag = { change, _ ->
+                                                        val angle = kotlin.math.atan2(
+                                                            change.position.y - 14f,
+                                                            change.position.x - 14f
+                                                        ) * 180f / kotlin.math.PI.toFloat()
+                                                        sigRotation = angle
+                                                    }
+                                                )
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Default.Refresh, contentDescription = "Girar", tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(16.dp))
+                                    }
+                                    // Resize handle (bottom-right)
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .offset(x = 16.dp, y = 16.dp)
+                                            .size(28.dp)
+                                            .background(androidx.compose.ui.graphics.Color.Green, androidx.compose.foundation.shape.CircleShape)
+                                            .pointerInput(Unit) {
+                                                detectDragGestures(
+                                                    onDrag = { change, _ ->
+                                                        val dist = kotlin.math.sqrt(
+                                                            (change.position.x * change.position.x + change.position.y * change.position.y).toDouble()
+                                                        ).toFloat()
+                                                        sigScale = (sigScale + (change.position.x - change.previousPosition.x) / 200f).coerceIn(0.3f, 3f)
+                                                    }
+                                                )
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Default.Fullscreen, contentDescription = "Tamaño", tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

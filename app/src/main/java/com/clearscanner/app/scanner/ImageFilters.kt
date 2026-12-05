@@ -69,22 +69,23 @@ object ImageFilters {
     }
 
     fun docFilter(src: Bitmap): Bitmap {
-        // Doc: gris + contraste alto, fondo blanco, texto nítido
-        val gray = grayscale(src)
-        val out = Bitmap.createBitmap(gray.width, gray.height, Bitmap.Config.ARGB_8888)
+        // Doc: contraste alto con color (según referencia: foto con más contraste, no gris)
+        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val paint = Paint()
         val cm = ColorMatrix(
             floatArrayOf(
-                1.35f, 0f, 0f, 0f, -15f,
-                0f, 1.35f, 0f, 0f, -15f,
-                0f, 0f, 1.35f, 0f, -15f,
+                1.3f, 0f, 0f, 0f, -5f,
+                0f, 1.3f, 0f, 0f, -5f,
+                0f, 0f, 1.3f, 0f, -5f,
                 0f, 0f, 0f, 1f, 0f
             )
         )
+        val sat = ColorMatrix()
+        sat.setSaturation(1.1f)
+        cm.postConcat(sat)
         paint.colorFilter = ColorMatrixColorFilter(cm)
-        canvas.drawBitmap(gray, 0f, 0f, paint)
-        gray.recycle()
+        canvas.drawBitmap(src, 0f, 0f, paint)
         return out
     }
 
@@ -122,9 +123,12 @@ object ImageFilters {
                 0f, 0f, 0f, 1f, 0f
             )
         )
-        cm.setSaturation(s)
+        // setSaturation() replaces the whole matrix, so concat instead of overwriting
+        val sat = ColorMatrix()
+        sat.setSaturation(s)
+        cm.postConcat(sat)
         paint.colorFilter = ColorMatrixColorFilter(cm)
         canvas.drawBitmap(src, 0f, 0f, paint)
         return out
     }
-}
+
