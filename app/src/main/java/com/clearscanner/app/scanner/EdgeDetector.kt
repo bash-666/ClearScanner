@@ -1,0 +1,87 @@
+package com.clearscanner.app.scanner
+
+import android.graphics.Bitmap
+import org.opencv.android.Utils
+import org.opencv.core.Core
+import org.opencv.core.CvType
+import org.opencv.core.Mat
+import org.opencv.core.MatOfPoint
+import org.opencv.core.MatOfPoint2f
+import org.opencv.core.Point
+import org.opencv.core.Size
+import org.opencv.imgproc.Imgproc
+
+object EdgeDetector {
+
+    fun autoCrop(src: Bitmap): Bitmap {
+        return try {
+            val mat = Mat()
+            Utils.bitmapToMat(src, mat)
+            val gray = Mat()
+            Imgproc.cvtColor(mat, gray, Imgproc.COLOR_RGBA2GRAY)
+            val blur = Mat()
+            Imgproc.GaussianBlur(gray, blur, Size(5.0, 5.0), 0.0)
+            val edges = Mat()
+            Imgproc.Canny(blur, edges, 75.0, 200.0)
+            val contours = mutableListOf<MatOfPoint>()
+            val hierarchy = Mat()
+            Imgproc.findContours(edges, contours, hierarchy, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
+            if (contours.isEmpty()) {
+                mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
+                return src
+            }
+            val largest = contours.maxByOrNull { Imgproc.contourArea(it) } ?: run {
+                mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
+                return src
+            }
+            val peri = Imgproc.arcLength(MatOfPoint2f(*largest.toArray()), true)
+            val approx = MatOfPoint2f()
+            Imgproc.approxPolyDP(MatOfPoint2f(*largest.toArray()), approx, 0.02 * peri, true)
+            val points = approx.toArray()
+            if (points.size != 4) {
+                mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
+                approx.release()
+                return src
+            }
+            val ordered = orderPoints(points)
+            val width = maxOf(
+                distance(ordered[0], ordered[1]),
+                distance(ordered[2], ordered[3])
+            ).toInt().coerceAtLeast(100)
+            val height = maxOf(
+                distance(ordered[0], ordered[3]),
+                distance(ordered[1], ordered[2])
+            ).toInt().coerceAtLeast(100)
+            val dst = MatOfPoint2f(
+                Point(0.0, 0.0),
+                Point(width.toDouble(), 0.0),
+                Point(width.toDouble(), height.toDouble()),
+                Point(0.0, height.toDouble())
+            )
+            val srcPts = MatOfPoint2f(*ordered)
+            val transform = Imgproc.getPerspectiveTransform(srcPts, dst)
+            val warped = Mat()
+            Imgproc.warpPerspective(mat, warped, transform, Size(width.toDouble(), height.toDouble()))
+            val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            Utils.matToBitmap(warped, result)
+            mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
+            warped.release(); transform.release(); srcPts.release(); dst.release(); approx.release()
+            result
+        } catch (e: Exception) {
+            src
+        }
+    }
+
+    private fun orderPoints(pts: Array<Point>): Array<Point> {
+        val sortedByX = pts.sortedBy { it.x }
+        val left = sortedByX.take(2).sortedBy { it.y }
+        val right = sortedByX.takeLast(2).sortedBy { it.y }
+        return arrayOf(left[0], right[0], right[1], left[1])
+    }
+
+    private fun distance(a: Point, b: Point): Double {
+        val dx = a.x - b.x
+        val dy = a.y - b.y
+        return kotlin.math.sqrt(dx * dx + dy * dy)
+    }
+}
