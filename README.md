@@ -2,10 +2,14 @@
 
 Escáner de documentos para Android, libre de anuncios.
 
-## v1.2.0
-- Cámara copiada de la app de referencia: barra superior (bloqueo vertical, enfoque, captura automática, linterna, ajustes), nivel de burbuja, guía de documento, slider de zoom, modos Sencillo/Lotes/Carné/Pasaporte, botón de disparo grande, diálogo de Resolución
-- Menú de 3 puntos del documento actualizado: Vista previa de PDF, Compartir, Enviar correo, Imprimir, Guardar en el álbum, Guardar en almacenamiento, Cambiar nombre, Mover, Eliminar
-- v1.1.0: Mis documentos (lista/cuadrícula, buscar, ordenar, seleccionar), importar PDF/imágenes, nueva carpeta, página en blanco, filtros, recorte OpenCV, OCR ML Kit
+## v1.3.0
+- Flujo post-captura copiado de la app de referencia:
+  - Ajuste del borde con esquinas arrastrables (verde), girar y confirmar con perspectiva OpenCV
+  - Filtros: Original, Foto, Doc, Claro, Color y B/N
+  - Ajustes con sliders de brillo/contraste/saturación
+  - Borrador con tamaño y colores
+- v1.2.0: cámara estilo referencia (nivel, zoom, modos, resolución) y menú de documento completo
+- v1.1.0: Mis documentos, importar PDF/imágenes, filtros, recorte OpenCV, OCR ML Kit
 
 ## Compilar
 GitHub Actions compila el APK release. Workflow en `.github/workflows/build.yml`.

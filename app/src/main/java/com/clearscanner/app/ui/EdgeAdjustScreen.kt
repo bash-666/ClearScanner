@@ -1,0 +1,288 @@
+package com.clearscanner.app.ui
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.clearscanner.app.scanner.PerspectiveCropper
+import java.io.File
+import java.io.FileOutputStream
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.opencv.core.Point
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EdgeAdjustScreen(
+    imageFile: File,
+    onConfirm: (File) -> Unit,
+    onCancel: () -> Unit
+) {
+    val context = LocalContext.current
+    var bitmap by remember(imageFile.absolutePath) {
+        mutableStateOf(
+            BitmapFactory.decodeFile(imageFile.absolutePath)
+        )
+    }
+    // Corners in normalized 0..1 coordinates: TL, TR, BR, BL
+    var corners by remember {
+        mutableStateOf(
+            listOf(
+                Offset(0.08f, 0.08f),
+                Offset(0.92f, 0.08f),
+                Offset(0.92f, 0.92f),
+                Offset(0.08f, 0.92f)
+            )
+        )
+    }
+    var boxSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
+    var draggingIndex by remember { mutableStateOf(-1) }
+    var isProcessing by remember { mutableStateOf(false) }
+
+    fun resetCorners() {
+        corners = listOf(
+            Offset(0.08f, 0.08f),
+            Offset(0.92f, 0.08f),
+            Offset(0.92f, 0.92f),
+            Offset(0.08f, 0.92f)
+        )
+    }
+
+    fun rotateBitmap(degrees: Float) {
+        val bmp = bitmap ?: return
+        val rotated = PerspectiveCropper.rotate(bmp, degrees)
+        bitmap = rotated
+        resetCorners()
+    }
+
+    fun confirmCrop() {
+        val bmp = bitmap ?: return
+        if (isProcessing) return
+        isProcessing = true
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val pts = corners.map {
+                    Point(it.x * bmp.width, it.y * bmp.height)
+                }.toTypedArray()
+                val warped = PerspectiveCropper.warp(bmp, pts)
+                val out = File(context.cacheDir, "cropped_${System.currentTimeMillis()}.jpg")
+                FileOutputStream(out).use { warped.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                warped.recycle()
+                withContext(Dispatchers.Main) {
+                    isProcessing = false
+                    onConfirm(out)
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    isProcessing = false
+                    android.widget.Toast.makeText(context, "Error al recortar: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Ajuste del borde") },
+                navigationIcon = {
+                    IconButton(onClick = onCancel) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            Row(
+                modifier = Modifier.fillMaxWidth().background(Color.Black).padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { resetCorners() }) {
+                    Icon(Icons.Default.Crop, contentDescription = "Reiniciar", tint = Color.White)
+                }
+                IconButton(onClick = { resetCorners() }) {
+                    Icon(Icons.Default.Fullscreen, contentDescription = "Pantalla completa", tint = Color.White)
+                }
+                IconButton(onClick = { rotateBitmap(-90f) }) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Girar izquierda", tint = Color.White)
+                }
+                IconButton(onClick = { rotateBitmap(90f) }) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Girar derecha", tint = Color.White)
+                }
+                IconButton(onClick = { confirmCrop() }) {
+                    Icon(Icons.Default.Check, contentDescription = "Confirmar", tint = Color.White)
+                }
+            }
+        }
+    ) { padding ->
+        Box(
+            modifier = Modifier.fillMaxSize().padding(padding).background(Color.Black),
+            contentAlignment = Alignment.Center
+        ) {
+            val bmp = bitmap
+            if (bmp == null) {
+                Text("No se pudo cargar la imagen", color = Color.White)
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onSizeChanged { boxSize = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) }
+                ) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = "Imagen a recortar",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit
+                    )
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(corners, boxSize) {
+                                detectDragGestures(
+                                    onDragStart = { offset ->
+                                        if (boxSize.width <= 0 || boxSize.height <= 0) return@detectDragGestures
+                                        val normalized = Offset(offset.x / boxSize.width, offset.y / boxSize.height)
+                                        var closest = -1
+                                        var minDist = Float.MAX_VALUE
+                                        corners.forEachIndexed { i, c ->
+                                            val d = (normalized - c).getDistance()
+                                            if (d < minDist) {
+                                                minDist = d
+                                                closest = i
+                                            }
+                                        }
+                                        // Also check edge midpoints
+                                        val midpoints = listOf(
+                                            (corners[0] + corners[1]) / 2f,
+                                            (corners[1] + corners[2]) / 2f,
+                                            (corners[2] + corners[3]) / 2f,
+                                            (corners[3] + corners[0]) / 2f
+                                        )
+                                        midpoints.forEachIndexed { i, m ->
+                                            val d = (normalized - m).getDistance()
+                                            if (d < minDist && d < 0.08f) {
+                                                minDist = d
+                                                // Map midpoint drag to its two corners: move both
+                                                draggingIndex = 10 + i
+                                            }
+                                        }
+                                        if (draggingIndex == -1 && minDist < 0.08f) {
+                                            draggingIndex = closest
+                                        }
+                                    },
+                                    onDrag = { change, _ ->
+                                        if (boxSize.width <= 0 || boxSize.height <= 0) return@detectDragGestures
+                                        val normalized = Offset(
+                                            (change.position.x / boxSize.width).coerceIn(0f, 1f),
+                                            (change.position.y / boxSize.height).coerceIn(0f, 1f)
+                                        )
+                                        when {
+                                            draggingIndex in 0..3 -> {
+                                                val newCorners = corners.toMutableList()
+                                                newCorners[draggingIndex] = normalized
+                                                corners = newCorners
+                                            }
+                                            draggingIndex in 10..13 -> {
+                                                val idx = draggingIndex - 10
+                                                val pair = when (idx) {
+                                                    0 -> Pair(0, 1)
+                                                    1 -> Pair(1, 2)
+                                                    2 -> Pair(2, 3)
+                                                    else -> Pair(3, 0)
+                                                }
+                                                val newCorners = corners.toMutableList()
+                                                // Move both corners by delta from midpoint
+                                                val oldMid = (newCorners[pair.first] + newCorners[pair.second]) / 2f
+                                                val delta = normalized - oldMid
+                                                newCorners[pair.first] = (newCorners[pair.first] + delta).copy(
+                                                    x = (newCorners[pair.first].x + delta.x).coerceIn(0f, 1f),
+                                                    y = (newCorners[pair.first].y + delta.y).coerceIn(0f, 1f)
+                                                )
+                                                newCorners[pair.second] = (newCorners[pair.second] + delta).copy(
+                                                    x = (newCorners[pair.second].x + delta.x).coerceIn(0f, 1f),
+                                                    y = (newCorners[pair.second].y + delta.y).coerceIn(0f, 1f)
+                                                )
+                                                corners = newCorners
+                                            }
+                                        }
+                                    },
+                                    onDragEnd = { draggingIndex = -1 },
+                                    onDragCancel = { draggingIndex = -1 }
+                                )
+                            }
+                    ) {
+                        if (boxSize.width > 0 && boxSize.height > 0) {
+                            val pts = corners.map { Offset(it.x * size.width, it.y * size.height) }
+                            // Polygon lines
+                            for (i in pts.indices) {
+                                val a = pts[i]
+                                val b = pts[(i + 1) % pts.size]
+                                drawLine(color = Color.Green, start = a, end = b, strokeWidth = 4f)
+                            }
+                            // Corner circles
+                            pts.forEach { p ->
+                                drawCircle(color = Color.Green, radius = 18f, center = p)
+                                drawCircle(color = Color.White, radius = 8f, center = p)
+                            }
+                            // Edge midpoint squares
+                            val midpoints = listOf(
+                                (pts[0] + pts[1]) / 2f,
+                                (pts[1] + pts[2]) / 2f,
+                                (pts[2] + pts[3]) / 2f,
+                                (pts[3] + pts[0]) / 2f
+                            )
+                            midpoints.forEach { m ->
+                                drawRect(
+                                    color = Color.Green,
+                                    topLeft = Offset(m.x - 12f, m.y - 12f),
+                                    size = androidx.compose.ui.geometry.Size(24f, 24f),
+                                    style = Stroke(width = 3f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

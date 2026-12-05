@@ -124,7 +124,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Screen { Home, Camera, Edit }
+private enum class Screen { Home, Camera, EdgeAdjust, PostCapture, Edit }
 private enum class FilterMode { Original, Grises, BlancoNegro, Contraste }
 private enum class SortMode { FechaDesc, FechaAsc, Nombre, Tamano }
 
@@ -144,6 +144,7 @@ private data class ScanDocument(
 fun ScannerApp() {
     val context = LocalContext.current
     var screen by remember { mutableStateOf(Screen.Home) }
+    var pendingCaptureFile by remember { mutableStateOf<File?>(null) }
     val pages = remember { mutableStateListOf<File>() }
     val documents = remember { mutableStateListOf<ScanDocument>() }
     var currentFolder by remember { mutableStateOf<File?>(null) }
@@ -1025,10 +1026,50 @@ fun ScannerApp() {
                 padding = padding,
                 onBack = { screen = if (pages.isEmpty()) Screen.Home else Screen.Edit },
                 onCaptured = { file ->
-                    pages.add(file)
-                    screen = Screen.Edit
+                    pendingCaptureFile = file
+                    screen = Screen.EdgeAdjust
                 }
             )
+            Screen.EdgeAdjust -> {
+                val file = pendingCaptureFile
+                if (file == null) {
+                    LaunchedEffect(Unit) { screen = Screen.Home }
+                } else {
+                    EdgeAdjustScreen(
+                        imageFile = file,
+                        onConfirm = { cropped ->
+                            pendingCaptureFile = cropped
+                            screen = Screen.PostCapture
+                        },
+                        onCancel = {
+                            pendingCaptureFile = null
+                            screen = Screen.Home
+                        }
+                    )
+                }
+            }
+            Screen.PostCapture -> {
+                val file = pendingCaptureFile
+                if (file == null) {
+                    LaunchedEffect(Unit) { screen = Screen.Home }
+                } else {
+                    PostCaptureScreen(
+                        imageFile = file,
+                        onConfirm = { finalFile ->
+                            pages.add(finalFile)
+                            pendingCaptureFile = null
+                            screen = Screen.Edit
+                        },
+                        onBack = {
+                            pendingCaptureFile = null
+                            screen = Screen.Home
+                        },
+                        onAdjustEdges = {
+                            screen = Screen.EdgeAdjust
+                        }
+                    )
+                }
+            }
             Screen.Edit -> EditScreen(
                 padding = padding,
                 pages = pages,
