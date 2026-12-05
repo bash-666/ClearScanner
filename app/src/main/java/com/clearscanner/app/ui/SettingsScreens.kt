@@ -147,8 +147,7 @@ private fun <T> RadioDialog(
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
-    onBack: () -> Unit,
-    onOpenCloudSync: () -> Unit
+    onBack: () -> Unit
 ) {
     val context = LocalContext.current
     var theme by remember { mutableStateOf(settings.theme) }
@@ -229,8 +228,6 @@ fun SettingsScreen(
             SectionTitle("OCR")
             SettingRow("Idioma", ocrLanguage) { dialog = "ocr" }
 
-            SectionTitle("Sincronización con la nube")
-            SettingRow("Ajustes de sincronización", "Sincronización con la nube") { onOpenCloudSync() }
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -456,40 +453,6 @@ fun SettingsScreen(
     }
 }
 
-// ---------- Sincronización con la nube ----------
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun CloudSyncScreen(settings: AppSettings, onBack: () -> Unit) {
-    var enabled by remember { mutableStateOf(settings.cloudSyncEnabled) }
-    var wifiOnly by remember { mutableStateOf(settings.cloudSyncWifiOnly) }
-    var notify by remember { mutableStateOf(settings.cloudSyncNotify) }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Sincronización con la nube") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
-                    }
-                }
-            )
-        }
-    ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            SettingCheckRow("Habilitar sincronización automática", enabled) {
-                enabled = it; settings.cloudSyncEnabled = it
-            }
-            SettingCheckRow("Sincronización automática sólo con Wi-Fi", wifiOnly) {
-                wifiOnly = it; settings.cloudSyncWifiOnly = it
-            }
-            SettingCheckRow("Avisar si la sincronización es en segundo plano", notify) {
-                notify = it; settings.cloudSyncNotify = it
-            }
-        }
-    }
-}
-
 // ---------- Copia de seguridad ----------
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -617,7 +580,7 @@ fun BackupScreen(
                     Spacer(Modifier.height(8.dp))
                     Text("• La creación de copia de seguridad no es una operación sincronizada, por lo que solo se puede crear manualmente. La aplicación no realiza ninguna copia de seguridad de tus archivos a menos que la hagas tú mismo/a.")
                     Spacer(Modifier.height(8.dp))
-                    Text("• Guarda tu copia de seguridad en la nube (por ejemplo, en Google Drive) o en otra ubicación confiable para que puedas ubicar el archivo y restaurarlo más adelante, si fuese necesario. Ten en cuenta que si guardas la copia de seguridad en el almacenamiento local del teléfono, no podrás recuperar tus archivos en caso de que tu dispositivo se estropee o lo pierdas. El archivo que contiene la copia de tus datos desaparecerá junto con el dispositivo perdido o roto y por lo tanto no podrás acceder a él.")
+                    Text("• Guarda tu copia de seguridad en otra ubicación confiable fuera del teléfono (por ejemplo, en tu computadora) para que puedas ubicar el archivo y restaurarlo más adelante, si fuese necesario. Ten en cuenta que si guardas la copia de seguridad solo en el almacenamiento local del teléfono, no podrás recuperar tus archivos en caso de que tu dispositivo se estropee o lo pierdas. El archivo que contiene la copia de tus datos desaparecerá junto con el dispositivo perdido o roto y por lo tanto no podrás acceder a él.")
                     Spacer(Modifier.height(8.dp))
                     Text("• Para optimizar el espacio, los archivos que se guardan en la copia de seguridad ya no serán editables, ya que el archivo fuente de cada uno de tus escaneos será eliminado.")
                     Spacer(Modifier.height(8.dp))

@@ -67,7 +67,6 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ArrowForward
@@ -156,7 +155,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Screen { Home, Camera, EdgeAdjust, Edit, DocumentDetail, PdfViewer, Etiqueta, PdfPreview, Signature, Settings, CloudSync, Backup, Trash, Tutorial, About }
+private enum class Screen { Home, Camera, EdgeAdjust, Edit, DocumentDetail, PdfViewer, Etiqueta, PdfPreview, Signature, Settings, Backup, Trash, Tutorial, About }
 private enum class FilterMode { Original, Grises, BlancoNegro, Contraste, Foto, Doc, Claro, Color }
 private enum class SortMode { FechaCreacionDesc, FechaCreacionAsc, FechaModificacionDesc, FechaModificacionAsc, NombreAsc, NombreDesc }
 
@@ -1130,14 +1129,13 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 1.9.7",
+                        "Versión 1.9.8",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
                     Divider()
                     val drawerItems = listOf(
                         Triple("Configuración", Icons.Default.Settings) { screen = Screen.Settings },
-                        Triple("Sincronización con la nube", Icons.Default.Cloud) { screen = Screen.CloudSync },
                         Triple("Copia de seguridad", Icons.Default.Backup) { screen = Screen.Backup },
                         Triple("Papelera", Icons.Default.Delete) { screen = Screen.Trash },
                         Triple("Tutorial", Icons.Default.MenuBook) { screen = Screen.Tutorial },
@@ -1200,9 +1198,6 @@ fun ScannerApp() {
                         }) {
                             Icon(if (searchActive) Icons.Default.Close else Icons.Default.Search, contentDescription = "Buscar")
                         }
-                        IconButton(onClick = {
-                            Toast.makeText(context, "Nube próximamente", Toast.LENGTH_SHORT).show()
-                        }) { Icon(Icons.Default.Cloud, contentDescription = "Nube") }
                         var menuOpen by remember { mutableStateOf(false) }
                         Box {
                             IconButton(onClick = { menuOpen = true }) {
@@ -1462,14 +1457,7 @@ fun ScannerApp() {
             Screen.Settings -> {
                 SettingsScreen(
                     settings = appSettings,
-                    onBack = { screen = Screen.Home },
-                    onOpenCloudSync = { screen = Screen.CloudSync }
-                )
-            }
-            Screen.CloudSync -> {
-                CloudSyncScreen(
-                    settings = appSettings,
-                    onBack = { screen = Screen.Settings }
+                    onBack = { screen = Screen.Home }
                 )
             }
             Screen.Backup -> {
@@ -1497,7 +1485,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "1.9.7", onBack = { screen = Screen.Home })
+                AboutScreen(version = "1.9.8", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument

@@ -90,18 +90,6 @@ class AppSettings(context: Context) {
         get() = prefs.getString("ocr_language", "Spanish - Español") ?: "Spanish - Español"
         set(value) = prefs.edit { putString("ocr_language", value) }
 
-    // Sincronización con la nube
-    var cloudSyncEnabled: Boolean
-        get() = prefs.getBoolean("cloud_sync_enabled", false)
-        set(value) = prefs.edit { putBoolean("cloud_sync_enabled", value) }
-
-    var cloudSyncWifiOnly: Boolean
-        get() = prefs.getBoolean("cloud_sync_wifi_only", true)
-        set(value) = prefs.edit { putBoolean("cloud_sync_wifi_only", value) }
-
-    var cloudSyncNotify: Boolean
-        get() = prefs.getBoolean("cloud_sync_notify", true)
-        set(value) = prefs.edit { putBoolean("cloud_sync_notify", value) }
 
     companion object {
         val ACCENT_COLORS = listOf(
