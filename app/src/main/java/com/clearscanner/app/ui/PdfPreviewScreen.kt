@@ -2,6 +2,8 @@ package com.clearscanner.app.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.widget.Toast
@@ -351,11 +353,22 @@ fun PdfPreviewScreen(
                     Text("Sin páginas")
                 }
             } else {
+                // Preview renders the real PDF (via PdfRenderer) so an applied
+                // watermark is visible here, not just in the saved file.
+                val pdfPath = pdfFile?.absolutePath
+                val renderedPages = remember(pdfPath, pdfFile?.lastModified(), refreshKey) {
+                    renderPdfPages(pdfFile, 1200)
+                }
+                val previewCount = if (renderedPages.isNotEmpty()) renderedPages.size else pageFiles.size
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                    itemsIndexed(pageFiles) { index, file ->
+                    items(previewCount) { index ->
                         val wm = wmPreview
-                        val bmp = remember(file.absolutePath + file.lastModified() + refreshKey + wm) {
-                            val base = decodeScaled(file, 1200) ?: return@remember null
+                        val bmp = remember(pdfPath, index, refreshKey, wm, renderedPages.size) {
+                            val base = if (renderedPages.isNotEmpty()) {
+                                renderedPages.getOrNull(index)?.copy(Bitmap.Config.ARGB_8888, true)
+                            } else {
+                                pageFiles.getOrNull(index)?.let { decodeScaled(it, 1200) }
+                            } ?: return@remember null
                             if (wm == null) {
                                 base
                             } else if (wm.text != null) {
@@ -903,6 +916,30 @@ private fun PdfSettingsScreen(
                 }
             }
         }
+    }
+}
+
+private fun renderPdfPages(pdfFile: File?, maxWidth: Int): List<Bitmap> {
+    if (pdfFile == null || !pdfFile.exists()) return emptyList()
+    return try {
+        val pfd = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
+        val renderer = PdfRenderer(pfd)
+        val pages = mutableListOf<Bitmap>()
+        for (i in 0 until renderer.pageCount) {
+            val page = renderer.openPage(i)
+            val scale = maxWidth.toFloat() / page.width
+            val w = (page.width * scale).toInt().coerceAtLeast(100)
+            val h = (page.height * scale).toInt().coerceAtLeast(100)
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            page.close()
+            pages.add(bmp)
+        }
+        renderer.close()
+        pfd.close()
+        pages
+    } catch (e: Exception) {
+        emptyList()
     }
 }
 

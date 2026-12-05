@@ -36,10 +36,13 @@ private val LightColors = lightColorScheme(
 @Composable
 fun ClearScannerTheme(
     darkTheme: Boolean = true,
+    accentColor: Color = Teal,
     content: @Composable () -> Unit,
 ) {
+    val darkColors = DarkColors.copy(primary = accentColor)
+    val lightColors = LightColors.copy(primary = accentColor)
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
+        colorScheme = if (darkTheme) darkColors else lightColors,
         content = content,
     )
 }

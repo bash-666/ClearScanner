@@ -2,13 +2,17 @@
 
 Escáner de documentos para Android, libre de anuncios.
 
-## v1.8.0
-- B/N ya no destruye la imagen: ahora es gris suave (antes era umbral binario)
-- Brillo/Contraste/Saturación ya funcionan: setSaturation() borraba el brillo y contraste, ahora se combinan con postConcat
-- Doc con color (contraste alto, no gris) según referencia; Foto y Claro según referencia
-- Iconos en las pestañas de filtros (Original/Foto/Doc/Claro/Color)
-- Marca de agua: vista previa en vivo al cambiar patrón/texto/color, 9 patrones de mosaico, columnas 6 / filas 4 / rotación 45° por defecto
-- Etiqueta: slider de opacidad, botón HECHO, Crear firma (lienzo blanco con tamaño de pincel) y pegatina de firma arrastrable con marco verde, tamaño en mm, borrar, girar, redimensionar y cambio de color
+## v1.9.0
+- Crear firma: los trazos ya se ven en vivo (antes solo al salir); dibujo por trazos con estado
+- Etiqueta: dibujo por trazos, sin crash al dibujar sobre la imagen (ya no se muta el bitmap durante el dibujo)
+- Marca de agua: la vista previa del PDF ahora renderiza el PDF real, así la marca de agua aplicada sí se ve
+- Configuración: tema (Claro/Oscuro/Sistema), color de acento, motor de cámara (CameraX/Camera1), sonido del obturador, calidad de imagen, nombre del documento (+Fecha/+Hora), tamaño de página, resolución (150/300 DPI), orientación, escala, correo por defecto, idioma OCR
+- Menú lateral: Configuración, Sincronización con la nube, Copia de seguridad, Papelera, Tutorial, Versión Pro, Contacto, Acerca de
+- Copia de seguridad: crear ZIP de todos los documentos y restaurar desde ZIP
+- Papelera: eliminar mueve a la papelera, con restaurar y eliminar para siempre
+- Tutorial: guía completa de uso
+- Ordenar documentos por: fecha de creación/modificación asc/desc, nombre asc/desc
+- v1.8.0: B/N gris suave, brillo/contraste/saturación arreglados, marca de agua en vivo, crear firma
 - v1.7.0: vista previa del PDF interna con tamaño, marca de agua y ajustes
 - v1.6.0: iconos menús, auto-borde con lupa y sin trabas, filtros referencia, B/N reversible
 - v1.5.0: cámara sin título, nivel toggle, detalle documento, visor y etiqueta

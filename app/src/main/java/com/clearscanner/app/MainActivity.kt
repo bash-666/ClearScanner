@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.remember
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.clearscanner.app.ui.ScannerApp
@@ -20,14 +21,22 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         try {
             OpenCVLoader.initLocal()
-        } catch (_: Exception) { }
+        } catch (_: Throwable) { }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
             != PackageManager.PERMISSION_GRANTED
         ) {
             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
         }
         setContent {
-            ClearScannerTheme {
+            val settings = remember { com.clearscanner.app.settings.AppSettings(applicationContext) }
+            val themeChoice = settings.theme
+            val darkTheme = when (themeChoice) {
+                "Claro" -> false
+                "Oscuro" -> true
+                else -> androidx.compose.foundation.isSystemInDarkTheme()
+            }
+            val accent = androidx.compose.ui.graphics.Color(settings.accentColor)
+            ClearScannerTheme(darkTheme = darkTheme, accentColor = accent) {
                 ScannerApp()
             }
         }

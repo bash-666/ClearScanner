@@ -146,9 +146,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Screen { Home, Camera, EdgeAdjust, Edit, DocumentDetail, PdfViewer, Etiqueta, PdfPreview, Signature }
+private enum class Screen { Home, Camera, EdgeAdjust, Edit, DocumentDetail, PdfViewer, Etiqueta, PdfPreview, Signature, Settings, CloudSync, Backup, Trash, Tutorial, About }
 private enum class FilterMode { Original, Grises, BlancoNegro, Contraste, Foto, Doc, Claro, Color }
-private enum class SortMode { FechaDesc, FechaAsc, Nombre, Tamano }
+private enum class SortMode { FechaCreacionDesc, FechaCreacionAsc, FechaModificacionDesc, FechaModificacionAsc, NombreAsc, NombreDesc }
 
 data class ScanDocument(
     val dir: File,
@@ -161,10 +161,19 @@ data class ScanDocument(
     val isFolder: Boolean
 )
 
+private data class PenStroke(
+    val points: List<Offset>,
+    val color: Int,
+    val size: Float,
+    val opacity: Float,
+    val isEraser: Boolean
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScannerApp() {
     val context = LocalContext.current
+    val appSettings = remember { com.clearscanner.app.settings.AppSettings(context) }
     var screen by remember { mutableStateOf(Screen.Home) }
     var pendingCaptureFile by remember { mutableStateOf<File?>(null) }
     var edgeAdjustPageIndex by remember { mutableStateOf<Int?>(null) }
@@ -179,7 +188,7 @@ fun ScannerApp() {
     val documents = remember { mutableStateListOf<ScanDocument>() }
     var currentFolder by remember { mutableStateOf<File?>(null) }
     var gridView by remember { mutableStateOf(false) }
-    var sortMode by remember { mutableStateOf(SortMode.FechaDesc) }
+    var sortMode by remember { mutableStateOf(SortMode.FechaCreacionDesc) }
     var searchQuery by remember { mutableStateOf("") }
     var searchActive by remember { mutableStateOf(false) }
     var selectionMode by remember { mutableStateOf(false) }
@@ -187,6 +196,8 @@ fun ScannerApp() {
     var showSortDialog by remember { mutableStateOf(false) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var showOcrDialog by remember { mutableStateOf(false) }
+    val drawerState = androidx.compose.material3.rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
+    val drawerScope = androidx.compose.runtime.rememberCoroutineScope()
     var ocrText by remember { mutableStateOf("") }
     var ocrTitle by remember { mutableStateOf("") }
     var isProcessing by remember { mutableStateOf(false) }
@@ -198,6 +209,10 @@ fun ScannerApp() {
     }
 
     fun currentDir(): File = currentFolder ?: rootDir()
+
+    fun trashDir(): File {
+        return File(context.filesDir, "papelera").apply { mkdirs() }
+    }
 
     fun refresh() {
         documents.clear()
@@ -253,10 +268,12 @@ fun ScannerApp() {
             }
         }
         val sorted = when (sortMode) {
-            SortMode.FechaDesc -> docs.sortedByDescending { it.createdAt }
-            SortMode.FechaAsc -> docs.sortedBy { it.createdAt }
-            SortMode.Nombre -> docs.sortedBy { it.name.lowercase() }
-            SortMode.Tamano -> docs.sortedByDescending { it.sizeBytes }
+            SortMode.FechaCreacionDesc -> docs.sortedByDescending { it.createdAt }
+            SortMode.FechaCreacionAsc -> docs.sortedBy { it.createdAt }
+            SortMode.FechaModificacionDesc -> docs.sortedByDescending { it.dir.lastModified() }
+            SortMode.FechaModificacionAsc -> docs.sortedBy { it.dir.lastModified() }
+            SortMode.NombreAsc -> docs.sortedBy { it.name.lowercase() }
+            SortMode.NombreDesc -> docs.sortedByDescending { it.name.lowercase() }
         }
         val filtered = if (searchQuery.isBlank()) sorted else sorted.filter { it.name.contains(searchQuery, ignoreCase = true) }
         documents.addAll(filtered)
@@ -289,9 +306,11 @@ fun ScannerApp() {
 
     fun nextDocName(): String {
         val dir = currentDir()
+        val base = appSettings.docName.ifBlank { "Documento" }
+        if (!File(dir, base).exists()) return base
         var n = 1
-        while (File(dir, "Documento $n").exists()) n++
-        return "Documento $n"
+        while (File(dir, "$base $n").exists()) n++
+        return "$base $n"
     }
 
     fun saveDocument() {
@@ -559,18 +578,24 @@ fun ScannerApp() {
     fun deleteDocuments(docs: List<ScanDocument>) {
         docs.forEach { doc ->
             try {
+                val dest = File(trashDir(), doc.dir.name)
+                if (dest.exists()) dest.deleteRecursively()
                 if (doc.isFolder) {
-                    doc.dir.deleteRecursively()
+                    doc.dir.renameTo(dest)
                 } else if (doc.pdfFile != null && doc.pdfFile!!.parentFile == doc.dir && doc.dir.name == doc.name) {
-                    doc.dir.deleteRecursively()
+                    doc.dir.renameTo(dest)
                 } else {
-                    doc.pdfFile?.delete()
+                    doc.pdfFile?.let { file ->
+                        val target = File(trashDir(), file.name)
+                        file.renameTo(target)
+                    }
                 }
             } catch (_: Exception) { }
         }
         selected.clear()
         selectionMode = false
         refresh()
+        Toast.makeText(context, "Movido a la papelera", Toast.LENGTH_SHORT).show()
     }
 
     var renameTarget by remember { mutableStateOf<ScanDocument?>(null) }
@@ -829,15 +854,17 @@ fun ScannerApp() {
     if (showSortDialog) {
         AlertDialog(
             onDismissRequest = { showSortDialog = false },
-            title = { Text("Ordenar por") },
+            title = { Text("Ordenar documentos por") },
             text = {
                 Column {
                     SortMode.entries.forEach { mode ->
                         val label = when (mode) {
-                            SortMode.FechaDesc -> "Fecha (más reciente)"
-                            SortMode.FechaAsc -> "Fecha (más antigua)"
-                            SortMode.Nombre -> "Nombre"
-                            SortMode.Tamano -> "Tamaño"
+                            SortMode.FechaCreacionAsc -> "Fecha de creación ascendente"
+                            SortMode.FechaCreacionDesc -> "Fecha de creación descendente"
+                            SortMode.FechaModificacionAsc -> "Fecha de modificación ascendente"
+                            SortMode.FechaModificacionDesc -> "Fecha de modificación descendente"
+                            SortMode.NombreAsc -> "Nombre ascendente"
+                            SortMode.NombreDesc -> "Nombre descendente"
                         }
                         TextButton(onClick = {
                             sortMode = mode
@@ -904,6 +931,49 @@ fun ScannerApp() {
         )
     }
 
+    androidx.compose.material3.ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            androidx.compose.material3.ModalDrawerSheet {
+                Column(modifier = Modifier.fillMaxSize().padding(vertical = 16.dp)) {
+                    Text(
+                        "ClearScanner",
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                    Text(
+                        "Versión 1.9.0",
+                        color = androidx.compose.ui.graphics.Color.Gray,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+                    Divider()
+                    val drawerItems = listOf(
+                        "Configuración" to { screen = Screen.Settings },
+                        "Sincronización con la nube" to { screen = Screen.CloudSync },
+                        "Copia de seguridad" to { screen = Screen.Backup },
+                        "Papelera" to { screen = Screen.Trash },
+                        "Tutorial" to { screen = Screen.Tutorial },
+                        "¡Me encanta esta app!" to { Toast.makeText(context, "¡Gracias!", Toast.LENGTH_SHORT).show() },
+                        "Versión Pro" to { Toast.makeText(context, "Próximamente", Toast.LENGTH_SHORT).show() },
+                        "Contacto" to { Toast.makeText(context, "Próximamente", Toast.LENGTH_SHORT).show() },
+                        "Acerca de" to { screen = Screen.About }
+                    )
+                    drawerItems.forEach { (label, action) ->
+                        androidx.compose.material3.NavigationDrawerItem(
+                            label = { Text(label) },
+                            selected = false,
+                            onClick = {
+                                drawerScope.launch { drawerState.close() }
+                                action()
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+        },
+        gesturesEnabled = screen == Screen.Home
+    ) {
     Scaffold(
         topBar = {
             if (screen == Screen.Home) {
@@ -930,7 +1000,7 @@ fun ScannerApp() {
                         }) { Icon(Icons.Default.ArrowBack, contentDescription = "Atrás") }
                     } else if (screen == Screen.Home) {
                         IconButton(onClick = {
-                            Toast.makeText(context, "Menú lateral próximamente", Toast.LENGTH_SHORT).show()
+                            drawerScope.launch { drawerState.open() }
                         }) { Icon(Icons.Default.Menu, contentDescription = "Menú") }
                     }
                 },
@@ -1170,6 +1240,46 @@ fun ScannerApp() {
                         onPdfChanged = { refresh() }
                     )
                 }
+            }
+            Screen.Settings -> {
+                SettingsScreen(
+                    settings = appSettings,
+                    onBack = { screen = Screen.Home },
+                    onOpenCloudSync = { screen = Screen.CloudSync }
+                )
+            }
+            Screen.CloudSync -> {
+                CloudSyncScreen(
+                    settings = appSettings,
+                    onBack = { screen = Screen.Settings }
+                )
+            }
+            Screen.Backup -> {
+                BackupScreen(
+                    scansDir = rootDir(),
+                    onBack = { screen = Screen.Home }
+                )
+            }
+            Screen.Trash -> {
+                TrashScreen(
+                    trashDir = trashDir(),
+                    onBack = { screen = Screen.Home },
+                    onRestore = { file ->
+                        val dest = File(rootDir(), file.name)
+                        if (dest.exists()) dest.deleteRecursively()
+                        file.renameTo(dest)
+                        refresh()
+                        Toast.makeText(context, "Restaurado", Toast.LENGTH_SHORT).show()
+                    },
+                    onDeleteForever = { refresh() },
+                    onEmptyTrash = { refresh() }
+                )
+            }
+            Screen.Tutorial -> {
+                TutorialScreen(onBack = { screen = Screen.Home })
+            }
+            Screen.About -> {
+                AboutScreen(version = "1.9.0", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument
@@ -2610,6 +2720,38 @@ private fun EtiquetaScreen(
     var sigRotation by remember { mutableStateOf(0f) }
     var sigSelected by remember { mutableStateOf(true) }
     var sigColor by remember { mutableStateOf(android.graphics.Color.BLACK) }
+    val penStrokes = remember { mutableStateListOf<PenStroke>() }
+    var currentPenPoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
+
+    // Commit pen strokes onto a bitmap copy (only on save, never during drawing)
+    fun commitPenStrokes(base: Bitmap): Bitmap {
+        if (penStrokes.isEmpty() && currentPenPoints.size < 2) return base
+        val out = base.copy(Bitmap.Config.ARGB_8888, true)
+        val canvas = android.graphics.Canvas(out)
+        val all = penStrokes.toList() + if (currentPenPoints.size > 1) {
+            listOf(PenStroke(currentPenPoints, penColor, penSize, penOpacity, isEraser))
+        } else {
+            emptyList()
+        }
+        all.forEach { stroke ->
+            val paint = android.graphics.Paint().apply {
+                color = if (stroke.isEraser) android.graphics.Color.WHITE else stroke.color
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = stroke.size * (out.width / imageSize.width.coerceAtLeast(1f))
+                strokeCap = android.graphics.Paint.Cap.ROUND
+                isAntiAlias = true
+                alpha = (stroke.opacity * 255 / 100).toInt()
+            }
+            val path = android.graphics.Path()
+            stroke.points.forEachIndexed { i, pt ->
+                val x = pt.x * out.width
+                val y = pt.y * out.height
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            canvas.drawPath(path, paint)
+        }
+        return out
+    }
     var imageSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
     val undoStack = remember { mutableListOf<Bitmap>() }
 
@@ -2672,7 +2814,9 @@ private fun EtiquetaScreen(
                 },
                 actions = {
                     IconButton(onClick = {
-                        if (undoStack.isNotEmpty()) {
+                        if (penStrokes.isNotEmpty()) {
+                            penStrokes.removeAt(penStrokes.lastIndex)
+                        } else if (undoStack.isNotEmpty()) {
                             bitmap = undoStack.removeAt(undoStack.lastIndex)
                         }
                     }) {
@@ -2682,7 +2826,11 @@ private fun EtiquetaScreen(
                         val bmp = bitmap ?: return@IconButton
                         CoroutineScope(Dispatchers.IO).launch {
                             try {
-                                FileOutputStream(pageFile).use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                                val withStrokes = commitPenStrokes(bmp)
+                                val finalBmp = compositeSignature(withStrokes)
+                                FileOutputStream(pageFile).use { finalBmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                                if (finalBmp !== bmp) finalBmp.recycle()
+                                if (withStrokes !== bmp && withStrokes !== finalBmp) withStrokes.recycle()
                                 withContext(Dispatchers.Main) {
                                     Toast.makeText(context, "Guardado", Toast.LENGTH_SHORT).show()
                                     onDone()
@@ -2792,7 +2940,8 @@ private fun EtiquetaScreen(
                             val bmp = bitmap ?: return@clickable
                             CoroutineScope(Dispatchers.IO).launch {
                                 try {
-                                    val finalBmp = compositeSignature(bmp)
+                                    val withStrokes = commitPenStrokes(bmp)
+                                    val finalBmp = compositeSignature(withStrokes)
                                     FileOutputStream(pageFile).use { finalBmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
                                     if (finalBmp !== bmp) finalBmp.recycle()
                                     withContext(Dispatchers.Main) {
@@ -2853,30 +3002,72 @@ private fun EtiquetaScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Fit
                     )
-                    Canvas(
+                    // Pen drawing overlay: strokes are kept as state and drawn live
+                    // (the bitmap is never mutated while drawing, which caused the crash)
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .pointerInput(bmp, isEraser, penColor, penSize, imageSize) {
+                            .pointerInput(isEraser, penColor, penSize, penOpacity, imageSize) {
                                 detectDragGestures(
-                                    onDragStart = { pushUndo() },
+                                    onDragStart = { offset ->
+                                        if (imageSize.width > 0 && imageSize.height > 0) {
+                                            currentPenPoints = listOf(
+                                                Offset(
+                                                    (offset.x / imageSize.width).coerceIn(0f, 1f),
+                                                    (offset.y / imageSize.height).coerceIn(0f, 1f)
+                                                )
+                                            )
+                                        }
+                                    },
                                     onDrag = { change, _ ->
                                         if (imageSize.width > 0 && imageSize.height > 0) {
-                                            val x = (change.position.x / imageSize.width * bmp.width).toInt().coerceIn(0, bmp.width - 1)
-                                            val y = (change.position.y / imageSize.height * bmp.height).toInt().coerceIn(0, bmp.height - 1)
-                                            val canvas = android.graphics.Canvas(bmp)
-                                            val paint = android.graphics.Paint().apply {
-                                                color = if (isEraser) android.graphics.Color.WHITE else penColor
-                                                style = android.graphics.Paint.Style.FILL
-                                                isAntiAlias = true
-                                                alpha = (penOpacity * 255 / 100).toInt()
-                                            }
-                                            val radius = penSize * (bmp.width / imageSize.width)
-                                            canvas.drawCircle(x.toFloat(), y.toFloat(), radius, paint)
+                                            currentPenPoints = currentPenPoints + Offset(
+                                                (change.position.x / imageSize.width).coerceIn(0f, 1f),
+                                                (change.position.y / imageSize.height).coerceIn(0f, 1f)
+                                            )
                                         }
+                                    },
+                                    onDragEnd = {
+                                        if (currentPenPoints.size > 1) {
+                                            penStrokes.add(
+                                                PenStroke(currentPenPoints, penColor, penSize, penOpacity, isEraser)
+                                            )
+                                        }
+                                        currentPenPoints = emptyList()
                                     }
                                 )
                             }
-                    ) {}
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val all = penStrokes.toList() + if (currentPenPoints.size > 1) {
+                                listOf(PenStroke(currentPenPoints, penColor, penSize, penOpacity, isEraser))
+                            } else {
+                                emptyList()
+                            }
+                            all.forEach { stroke ->
+                                val path = androidx.compose.ui.graphics.Path()
+                                stroke.points.forEachIndexed { i, pt ->
+                                    val x = pt.x * size.width
+                                    val y = pt.y * size.height
+                                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                                }
+                                drawPath(
+                                    path = path,
+                                    color = if (stroke.isEraser) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(
+                                        android.graphics.Color.red(stroke.color) / 255f,
+                                        android.graphics.Color.green(stroke.color) / 255f,
+                                        android.graphics.Color.blue(stroke.color) / 255f,
+                                        android.graphics.Color.alpha(stroke.color) / 255f
+                                    ),
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                        width = stroke.size * 3,
+                                        cap = androidx.compose.ui.graphics.StrokeCap.Round
+                                    ),
+                                    alpha = stroke.opacity / 100f
+                                )
+                            }
+                        }
+                    }
                     // Signature sticker overlay
                     val sig = sigBitmap
                     if (sig != null && imageSize.width > 0) {
@@ -2996,5 +3187,6 @@ private fun EtiquetaScreen(
                 }
             }
         }
+    }
     }
 }
