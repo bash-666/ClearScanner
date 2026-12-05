@@ -138,7 +138,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Screen { Home, Camera, EdgeAdjust, Edit, DocumentDetail, PdfViewer, Etiqueta }
+private enum class Screen { Home, Camera, EdgeAdjust, Edit, DocumentDetail, PdfViewer, Etiqueta, PdfPreview }
 private enum class FilterMode { Original, Grises, BlancoNegro, Contraste, Foto, Doc, Claro, Color }
 private enum class SortMode { FechaDesc, FechaAsc, Nombre, Tamano }
 
@@ -162,6 +162,7 @@ fun ScannerApp() {
     var edgeAdjustPageIndex by remember { mutableStateOf<Int?>(null) }
     var selectedDocument by remember { mutableStateOf<ScanDocument?>(null) }
     var viewerDoc by remember { mutableStateOf<ScanDocument?>(null) }
+    var previewDoc by remember { mutableStateOf<ScanDocument?>(null) }
     var viewerPageIndex by remember { mutableStateOf(0) }
     var etiquetaPageFile by remember { mutableStateOf<File?>(null) }
     val pages = remember { mutableStateListOf<File>() }
@@ -567,16 +568,22 @@ fun ScannerApp() {
     var moveTarget by remember { mutableStateOf<ScanDocument?>(null) }
 
     fun previewPdf(doc: ScanDocument) {
+        previewDoc = doc
+        screen = Screen.PdfPreview
+    }
+
+    fun sharePdf(doc: ScanDocument) {
         val pdf = doc.pdfFile ?: return
         try {
             val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", pdf)
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/pdf")
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(intent, "Vista previa de PDF"))
+            context.startActivity(Intent.createChooser(intent, "Compartir PDF"))
         } catch (e: Exception) {
-            Toast.makeText(context, "No se pudo abrir el PDF: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "No se pudo compartir: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1142,6 +1149,19 @@ fun ScannerApp() {
                 onOcr = { runOcrForPages() },
                 onSave = { saveDocument() }
             )
+            Screen.PdfPreview -> {
+                val doc = previewDoc
+                if (doc == null) {
+                    LaunchedEffect(Unit) { screen = Screen.Home }
+                } else {
+                    PdfPreviewScreen(
+                        doc = doc,
+                        onBack = { screen = Screen.Home },
+                        onShare = { sharePdf(doc) },
+                        onPdfChanged = { refresh() }
+                    )
+                }
+            }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument
                 if (doc == null) {
