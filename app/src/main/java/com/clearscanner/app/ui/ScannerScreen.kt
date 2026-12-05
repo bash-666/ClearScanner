@@ -31,6 +31,7 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1087,7 +1088,7 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 1.9.4",
+                        "Versión 1.9.5",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
@@ -1454,7 +1455,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "1.9.4", onBack = { screen = Screen.Home })
+                AboutScreen(version = "1.9.5", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument
@@ -1524,7 +1525,30 @@ fun ScannerApp() {
                     EtiquetaScreen(
                         pageFile = file,
                         onBack = { screen = Screen.PdfViewer },
-                        onDone = { screen = Screen.PdfViewer },
+                        onDone = {
+                            // The signature/pen strokes are saved into the page JPG,
+                            // but the PDF still has the old page. Regenerate it so
+                            // the signature shows in every preview and in the export.
+                            val doc = viewerDoc
+                            if (doc != null) {
+                                CoroutineScope(Dispatchers.IO).launch {
+                                    try {
+                                        val pageFiles = doc.dir.listFiles { f -> f.name.startsWith("page_") && f.name.endsWith(".jpg") }
+                                            ?.sortedBy { it.name } ?: emptyList()
+                                        if (pageFiles.isNotEmpty()) {
+                                            PdfGenerator.createPdf(pageFiles, File(doc.dir, "output.pdf"))
+                                        }
+                                    } catch (_: Exception) { }
+                                    withContext(Dispatchers.Main) {
+                                        refresh()
+                                        selectedDocument = documents.firstOrNull { it.dir.absolutePath == doc.dir.absolutePath }
+                                        screen = Screen.PdfViewer
+                                    }
+                                }
+                            } else {
+                                screen = Screen.PdfViewer
+                            }
+                        },
                         signatureFile = pendingSignature,
                         onSignatureConsumed = { pendingSignature = null },
                         onCreateSignature = { screen = Screen.Signature }
@@ -1542,6 +1566,55 @@ fun ScannerApp() {
             }
         }
     }
+    }
+}
+
+// Image with pinch-to-zoom (1x-5x) and double-tap to zoom in/out.
+// Used by the page viewer and the edit preview.
+@Composable
+private fun ZoomableImage(
+    bitmap: androidx.compose.ui.graphics.ImageBitmap,
+    contentDescription: String?,
+    modifier: Modifier = Modifier
+) {
+    var scale by remember(bitmap) { mutableStateOf(1f) }
+    var offset by remember(bitmap) { mutableStateOf(Offset.Zero) }
+    Box(
+        modifier = modifier
+            .pointerInput(Unit) {
+                detectTransformGestures { _, pan, zoom, _ ->
+                    val newScale = (scale * zoom).coerceIn(1f, 5f)
+                    scale = newScale
+                    offset = if (newScale <= 1f) Offset.Zero else offset + pan
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onDoubleTap = {
+                        if (scale > 1f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                        } else {
+                            scale = 2.5f
+                        }
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = contentDescription,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = offset.x
+                    translationY = offset.y
+                },
+            contentScale = ContentScale.Fit
+        )
     }
 }
 
@@ -2011,11 +2084,10 @@ private fun EditScreen(
                     }
                 }
                 if (bmp != null) {
-                    Image(
+                    ZoomableImage(
                         bitmap = bmp.asImageBitmap(),
                         contentDescription = "Vista previa",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit
+                        modifier = Modifier.fillMaxSize()
                     )
                 } else {
                     Text("Página ${idx + 1}")
@@ -2897,11 +2969,10 @@ private fun PdfViewerScreen(
                     decodeScaled(file, 1600)
                 }
                 if (bmp != null) {
-                    Image(
+                    ZoomableImage(
                         bitmap = bmp.asImageBitmap(),
                         contentDescription = "Página ${currentPage + 1}",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit
+                        modifier = Modifier.fillMaxSize()
                     )
                 } else {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
