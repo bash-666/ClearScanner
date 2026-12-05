@@ -87,6 +87,11 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Mail
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.Tune
@@ -944,24 +949,25 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 1.9.0",
+                        "Versión 1.9.2",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
                     Divider()
                     val drawerItems = listOf(
-                        "Configuración" to { screen = Screen.Settings },
-                        "Sincronización con la nube" to { screen = Screen.CloudSync },
-                        "Copia de seguridad" to { screen = Screen.Backup },
-                        "Papelera" to { screen = Screen.Trash },
-                        "Tutorial" to { screen = Screen.Tutorial },
-                        "¡Me encanta esta app!" to { Toast.makeText(context, "¡Gracias!", Toast.LENGTH_SHORT).show() },
-                        "Contacto" to { Toast.makeText(context, "Próximamente", Toast.LENGTH_SHORT).show() },
-                        "Acerca de" to { screen = Screen.About }
+                        Triple("Configuración", Icons.Default.Settings) { screen = Screen.Settings },
+                        Triple("Sincronización con la nube", Icons.Default.Cloud) { screen = Screen.CloudSync },
+                        Triple("Copia de seguridad", Icons.Default.Backup) { screen = Screen.Backup },
+                        Triple("Papelera", Icons.Default.Delete) { screen = Screen.Trash },
+                        Triple("Tutorial", Icons.Default.MenuBook) { screen = Screen.Tutorial },
+                        Triple("¡Me encanta esta app!", Icons.Default.Favorite) { Toast.makeText(context, "¡Gracias!", Toast.LENGTH_SHORT).show() },
+                        Triple("Contacto", Icons.Default.Mail) { Toast.makeText(context, "Próximamente", Toast.LENGTH_SHORT).show() },
+                        Triple("Acerca de", Icons.Default.Info) { screen = Screen.About }
                     )
-                    drawerItems.forEach { (label, action) ->
+                    drawerItems.forEach { (label, icon, action) ->
                         androidx.compose.material3.NavigationDrawerItem(
                             label = { Text(label) },
+                            icon = { Icon(icon, contentDescription = label) },
                             selected = false,
                             onClick = {
                                 drawerScope.launch { drawerState.close() }
@@ -1280,7 +1286,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "1.9.0", onBack = { screen = Screen.Home })
+                AboutScreen(version = "1.9.2", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument

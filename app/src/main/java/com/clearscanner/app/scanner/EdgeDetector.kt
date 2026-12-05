@@ -51,6 +51,59 @@ object EdgeDetector {
             val found = detectCornersWithThreshold(src, low, high)
             if (found != null) return found
         }
+        // Last resort: adaptive threshold (works on low-contrast pages)
+        return detectCornersAdaptive(src)
+    }
+
+    private fun detectCornersAdaptive(src: Bitmap): Array<Point>? {
+        return try {
+            val mat = Mat()
+            Utils.bitmapToMat(src, mat)
+            val gray = Mat()
+            Imgproc.cvtColor(mat, gray, Imgproc.COLOR_RGBA2GRAY)
+            val blur = Mat()
+            Imgproc.GaussianBlur(gray, blur, Size(5.0, 5.0), 0.0)
+            val th = Mat()
+            Imgproc.adaptiveThreshold(blur, th, 255.0, Imgproc.ADAPTIVE_THRESH_GAUSSIAN_C, Imgproc.THRESH_BINARY_INV, 21, 10.0)
+            val contours = mutableListOf<MatOfPoint>()
+            val hierarchy = Mat()
+            Imgproc.findContours(th, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
+            val result = findBestQuad(contours, src.width.toDouble() * src.height.toDouble())
+            mat.release(); gray.release(); blur.release(); th.release(); hierarchy.release()
+            result
+        } catch (e: Throwable) {
+            null
+        }
+    }
+
+    // Try EVERY contour (biggest first), several approximation epsilons,
+    // and keep the first quad that looks like a page. The old code only
+    // tried the single largest contour, so an open book / patterned
+    // background always failed and the frame stayed at its default.
+    private fun findBestQuad(contours: List<MatOfPoint>, imgArea: Double): Array<Point>? {
+        val sorted = contours.sortedByDescending { Imgproc.contourArea(it) }
+        for (contour in sorted) {
+            val area = Imgproc.contourArea(contour)
+            if (area < imgArea * 0.15) break
+            val peri = Imgproc.arcLength(MatOfPoint2f(*contour.toArray()), true)
+            for (eps in listOf(0.02, 0.03, 0.015, 0.04)) {
+                val approx = MatOfPoint2f()
+                Imgproc.approxPolyDP(MatOfPoint2f(*contour.toArray()), approx, eps * peri, true)
+                val points = approx.toArray()
+                approx.release()
+                if (points.size != 4) continue
+                val quadArea = Imgproc.contourArea(MatOfPoint(*points))
+                if (quadArea < imgArea * 0.15 || quadArea > imgArea * 0.98) continue
+                val xs = points.map { it.x }
+                val ys = points.map { it.y }
+                val quadW = (xs.maxOrNull() ?: 0.0) - (xs.minOrNull() ?: 0.0)
+                val quadH = (ys.maxOrNull() ?: 0.0) - (ys.minOrNull() ?: 0.0)
+                if (quadW <= 0 || quadH <= 0) continue
+                val aspect = quadW / quadH
+                if (aspect < 0.3 || aspect > 3.0) continue
+                return orderPoints(points)
+            }
+        }
         return null
     }
 
@@ -64,54 +117,17 @@ object EdgeDetector {
             Imgproc.GaussianBlur(gray, blur, Size(5.0, 5.0), 0.0)
             val edges = Mat()
             Imgproc.Canny(blur, edges, low, high)
+            // Close small gaps in the page border so the contour is complete
+            val kernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(5.0, 5.0))
+            Imgproc.morphologyEx(edges, edges, Imgproc.MORPH_CLOSE, kernel)
+            kernel.release()
             val contours = mutableListOf<MatOfPoint>()
             val hierarchy = Mat()
-            Imgproc.findContours(edges, contours, hierarchy, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
-            if (contours.isEmpty()) {
-                mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
-                return null
-            }
-            val largest = contours.maxByOrNull { Imgproc.contourArea(it) } ?: run {
-                mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
-                return null
-            }
-            val peri = Imgproc.arcLength(MatOfPoint2f(*largest.toArray()), true)
-            val approx = MatOfPoint2f()
-            Imgproc.approxPolyDP(MatOfPoint2f(*largest.toArray()), approx, 0.02 * peri, true)
-            val points = approx.toArray()
-            if (points.size != 4) {
-                mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
-                approx.release()
-                return null
-            }
-            // Sanity checks: the quad must cover a real page, not a small patch
-            // of the background (that is what cropped the top/bottom before).
+            Imgproc.findContours(edges, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
             val imgArea = src.width.toDouble() * src.height.toDouble()
-            val quadArea = Imgproc.contourArea(MatOfPoint(*points))
-            if (quadArea < imgArea * 0.20) {
-                mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
-                approx.release()
-                return null
-            }
-            val xs = points.map { it.x }
-            val ys = points.map { it.y }
-            val quadW = (xs.maxOrNull() ?: 0.0) - (xs.minOrNull() ?: 0.0)
-            val quadH = (ys.maxOrNull() ?: 0.0) - (ys.minOrNull() ?: 0.0)
-            if (quadW <= 0 || quadH <= 0) {
-                mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
-                approx.release()
-                return null
-            }
-            val aspect = quadW / quadH
-            if (aspect < 0.3 || aspect > 3.0) {
-                mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
-                approx.release()
-                return null
-            }
-            val ordered = orderPoints(points)
+            val result = findBestQuad(contours, imgArea)
             mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
-            approx.release()
-            ordered
+            result
         } catch (e: Throwable) {
             null
         }
