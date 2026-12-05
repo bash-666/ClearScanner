@@ -13,8 +13,8 @@ android {
         applicationId = "com.clearscanner.app"
         minSdk = 28
         targetSdk = 37
-        versionCode = 15
-        versionName = "1.9.5"
+        versionCode = 16
+        versionName = "1.9.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }

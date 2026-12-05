@@ -98,12 +98,14 @@ object EdgeDetector {
             val kernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(5.0, 5.0))
             Imgproc.morphologyEx(edges, edges, Imgproc.MORPH_CLOSE, kernel)
             kernel.release()
+            val gray = Mat()
+            Imgproc.cvtColor(mat, gray, Imgproc.COLOR_RGBA2GRAY)
             val contours = mutableListOf<MatOfPoint>()
             val hierarchy = Mat()
             Imgproc.findContours(edges, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
             val imgArea = src.width.toDouble() * src.height.toDouble()
-            val result = findBestQuad(contours, imgArea)
-            mat.release(); edges.release(); hierarchy.release()
+            val result = findBestQuad(contours, edges, gray, src.width.toDouble(), src.height.toDouble(), imgArea)
+            mat.release(); edges.release(); gray.release(); hierarchy.release()
             result
         } catch (e: Throwable) {
             null
@@ -123,8 +125,10 @@ object EdgeDetector {
             val contours = mutableListOf<MatOfPoint>()
             val hierarchy = Mat()
             Imgproc.findContours(th, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
-            val result = findBestQuad(contours, src.width.toDouble() * src.height.toDouble())
-            mat.release(); gray.release(); blur.release(); th.release(); hierarchy.release()
+            val edges = Mat()
+            Imgproc.Canny(blur, edges, 50.0, 150.0)
+            val result = findBestQuad(contours, edges, gray, src.width.toDouble(), src.height.toDouble(), src.width.toDouble() * src.height.toDouble())
+            mat.release(); gray.release(); blur.release(); th.release(); edges.release(); hierarchy.release()
             result
         } catch (e: Throwable) {
             null
@@ -149,12 +153,15 @@ object EdgeDetector {
                 val r: Rect = Imgproc.boundingRect(largest)
                 val ix = (r.width * 0.01).toInt()
                 val iy = (r.height * 0.01).toInt()
-                arrayOf(
+                val rect = arrayOf(
                     Point((r.x + ix).toDouble(), (r.y + iy).toDouble()),
                     Point((r.x + r.width - ix).toDouble(), (r.y + iy).toDouble()),
                     Point((r.x + r.width - ix).toDouble(), (r.y + r.height - iy).toDouble()),
                     Point((r.x + ix).toDouble(), (r.y + r.height - iy).toDouble())
                 )
+                // The biggest contour is often the bed/table, not the page:
+                // only keep its rect if it really looks like a page.
+                if (scoreQuad(rect, edges, gray, src.width.toDouble(), src.height.toDouble(), src.width.toDouble() * src.height.toDouble()) >= MIN_SCORE) rect else null
             } else {
                 null
             }
@@ -165,10 +172,24 @@ object EdgeDetector {
         }
     }
 
+    private const val MIN_SCORE = 0.5
+
     // Try EVERY contour (biggest first), several approximation epsilons,
-    // and keep the first quad that looks like a page.
-    private fun findBestQuad(contours: List<MatOfPoint>, imgArea: Double): Array<Point>? {
+    // score every 4-point candidate and keep the best one. Returning the
+    // first passing quad was the bug: the biggest contour is often the
+    // bed/table, and its quad (corners on the image border) beat the
+    // real page border.
+    private fun findBestQuad(
+        contours: List<MatOfPoint>,
+        edges: Mat,
+        gray: Mat,
+        imgW: Double,
+        imgH: Double,
+        imgArea: Double
+    ): Array<Point>? {
         val sorted = contours.sortedByDescending { Imgproc.contourArea(it) }
+        var best: Array<Point>? = null
+        var bestScore = MIN_SCORE
         for (contour in sorted) {
             val area = Imgproc.contourArea(contour)
             if (area < imgArea * 0.15) break
@@ -179,19 +200,88 @@ object EdgeDetector {
                 val points = approx.toArray()
                 approx.release()
                 if (points.size != 4) continue
-                val quadArea = Imgproc.contourArea(MatOfPoint(*points))
-                if (quadArea < imgArea * 0.15 || quadArea > imgArea * 0.98) continue
-                val xs = points.map { it.x }
-                val ys = points.map { it.y }
-                val quadW = (xs.maxOrNull() ?: 0.0) - (xs.minOrNull() ?: 0.0)
-                val quadH = (ys.maxOrNull() ?: 0.0) - (ys.minOrNull() ?: 0.0)
-                if (quadW <= 0 || quadH <= 0) continue
-                val aspect = quadW / quadH
-                if (aspect < 0.3 || aspect > 3.0) continue
-                return orderPoints(points)
+                val quad = orderPoints(points)
+                val score = scoreQuad(quad, edges, gray, imgW, imgH, imgArea)
+                if (score > bestScore) {
+                    bestScore = score
+                    best = quad
+                }
             }
         }
-        return null
+        return best
+    }
+
+    // Score how much a quad looks like a page. Returns -1 for quads that
+    // cannot be a page; otherwise 0..1 (higher is better).
+    private fun scoreQuad(
+        quad: Array<Point>,
+        edges: Mat,
+        gray: Mat,
+        imgW: Double,
+        imgH: Double,
+        imgArea: Double
+    ): Double {
+        val xs = quad.map { it.x }
+        val ys = quad.map { it.y }
+        // Corners outside the image: impossible for a page in view.
+        if (xs.any { it < -0.01 * imgW || it > 1.01 * imgW } ||
+            ys.any { it < -0.01 * imgH || it > 1.01 * imgH }) return -1.0
+        // A fully visible page does not touch the image border on 2 corners.
+        // The bed/table quad always does (its corners sit on the frame edge).
+        val tolX = 0.02 * imgW
+        val tolY = 0.02 * imgH
+        val touching = quad.count { it.x < tolX || it.x > imgW - tolX || it.y < tolY || it.y > imgH - tolY }
+        if (touching >= 2) return -1.0
+        val area = kotlin.math.abs(Imgproc.contourArea(MatOfPoint(*quad)))
+        if (area < imgArea * 0.15 || area > imgArea * 0.95) return -1.0
+        val quadW = (xs.maxOrNull() ?: 0.0) - (xs.minOrNull() ?: 0.0)
+        val quadH = (ys.maxOrNull() ?: 0.0) - (ys.minOrNull() ?: 0.0)
+        if (quadW <= 0 || quadH <= 0) return -1.0
+        val aspect = quadW / quadH
+        if (aspect < 0.3 || aspect > 3.0) return -1.0
+        // Perimeter support: how much of the quad's border lies on a real
+        // edge in the edge map. A page border scores high; an arbitrary
+        // big contour crossing fabric/furniture scores low.
+        var hit = 0
+        var total = 0
+        for (i in 0..3) {
+            val a = quad[i]
+            val b = quad[(i + 1) % 4]
+            for (k in 0 until 20) {
+                val f = k / 19.0
+                val x = (a.x + (b.x - a.x) * f).toInt().coerceIn(0, edges.cols() - 1)
+                val y = (a.y + (b.y - a.y) * f).toInt().coerceIn(0, edges.rows() - 1)
+                total++
+                var found = false
+                val x0 = maxOf(0, x - 2); val x1 = minOf(edges.cols() - 1, x + 2)
+                val y0 = maxOf(0, y - 2); val y1 = minOf(edges.rows() - 1, y + 2)
+                for (yy in y0..y1) {
+                    for (xx in x0..x1) {
+                        if (edges.get(yy, xx)[0] > 0) { found = true; break }
+                    }
+                    if (found) break
+                }
+                if (found) hit++
+            }
+        }
+        val support = hit.toDouble() / total.coerceAtLeast(1)
+        // Paper is usually brighter than its surroundings (bonus only, so a
+        // dark book cover can still win on its edge support).
+        var brightBonus = 0.0
+        try {
+            val mask = Mat.zeros(gray.rows(), gray.cols(), CvType.CV_8UC1)
+            val pts = MatOfPoint(*quad)
+            Imgproc.fillPoly(mask, listOf(pts), org.opencv.core.Scalar(255.0))
+            val inside = Core.mean(gray, mask).`val`[0]
+            val inv = Mat()
+            Core.bitwise_not(mask, inv)
+            val outside = Core.mean(gray, inv).`val`[0]
+            if (inside > outside + 8) brightBonus = 0.15
+            mask.release(); inv.release(); pts.release()
+        } catch (_: Throwable) { }
+        // Area preference: best around 55% of the image.
+        val areaPref = (1.0 - kotlin.math.abs(area / imgArea - 0.55) / 0.55).coerceIn(0.0, 1.0)
+        return 0.65 * support + 0.20 * areaPref + brightBonus
     }
 
     private fun orderPoints(pts: Array<Point>): Array<Point> {

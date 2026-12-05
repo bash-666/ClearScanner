@@ -144,6 +144,7 @@ import com.clearscanner.app.scanner.EdgeDetector
 import com.clearscanner.app.scanner.ImageFilters
 import com.clearscanner.app.scanner.OcrHelper
 import com.clearscanner.app.scanner.PdfGenerator
+import com.clearscanner.app.scanner.PdfPageSize
 import com.clearscanner.app.scanner.PdfImporter
 import java.io.File
 import java.io.FileOutputStream
@@ -275,6 +276,7 @@ fun ScannerApp() {
     var ocrTitle by remember { mutableStateOf("") }
     var isProcessing by remember { mutableStateOf(false) }
     var filterMode by remember { mutableStateOf(FilterMode.Original) }
+    var pdfSettingsDoc by remember { mutableStateOf<ScanDocument?>(null) }
 
     fun rootDir(): File {
         val base = context.getExternalFilesDir("scans") ?: context.filesDir
@@ -946,6 +948,38 @@ fun ScannerApp() {
         }
     }
 
+    // Ajustes del PDF del documento (detalle): tamaño, orientación y escala.
+    // Aplica los ajustes regenerando el PDF del documento.
+    val settingsDoc = pdfSettingsDoc
+    if (settingsDoc != null) {
+        PdfSettingsDialog(
+            initialSizeName = appSettings.pageSize,
+            initialOrientation = runCatching { PdfGenerator.Orientation.valueOf(appSettings.orientation) }.getOrDefault(PdfGenerator.Orientation.Auto),
+            initialScale = if (appSettings.scaleMode == "Adaptar a página entera") PdfGenerator.ScaleMode.FitPage else PdfGenerator.ScaleMode.FitWidthOrHeight,
+            onDismiss = { pdfSettingsDoc = null },
+            onApply = { size, orientation, scale ->
+                appSettings.pageSize = size.name
+                appSettings.orientation = orientation.name
+                appSettings.scaleMode = if (scale == PdfGenerator.ScaleMode.FitPage) "Adaptar a página entera" else "Adaptar a anchura o altura"
+                pdfSettingsDoc = null
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val pagesNow = settingsDoc.dir.listFiles { f -> f.name.startsWith("page_") && f.name.endsWith(".jpg") }
+                            ?.sortedBy { it.name } ?: emptyList()
+                        if (pagesNow.isNotEmpty()) {
+                            PdfGenerator.createPdf(pagesNow, File(settingsDoc.dir, "output.pdf"), size, orientation, scale, PdfGenerator.Quality.Actual)
+                        }
+                    } catch (_: Exception) { }
+                    withContext(Dispatchers.Main) {
+                        refresh()
+                        selectedDocument = documents.firstOrNull { it.dir.absolutePath == settingsDoc.dir.absolutePath }
+                        Toast.makeText(context, "PDF actualizado", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        )
+    }
+
     if (renameTarget != null) {
         var newName by remember { mutableStateOf(renameTarget!!.name) }
         AlertDialog(
@@ -1088,7 +1122,7 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 1.9.5",
+                        "Versión 1.9.6",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
@@ -1455,7 +1489,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "1.9.5", onBack = { screen = Screen.Home })
+                AboutScreen(version = "1.9.6", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument
@@ -1487,7 +1521,27 @@ fun ScannerApp() {
                             pages.clear()
                             screen = Screen.Camera
                         },
-                        onOcr = { runOcrForDocument(doc) }
+                        onOcr = { runOcrForDocument(doc) },
+                        onDeletePages = { files ->
+                            files.forEach { it.delete() }
+                            val remaining = doc.dir.listFiles { f -> f.name.startsWith("page_") && f.name.endsWith(".jpg") }
+                                ?.sortedBy { it.name } ?: emptyList()
+                            if (remaining.isNotEmpty()) {
+                                PdfGenerator.createPdf(remaining, File(doc.dir, "output.pdf"))
+                                val bmp = decodeScaled(remaining.first(), 400)
+                                if (bmp != null) {
+                                    FileOutputStream(File(doc.dir, "thumb.jpg")).use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+                                    bmp.recycle()
+                                }
+                            } else {
+                                File(doc.dir, "output.pdf").delete()
+                                File(doc.dir, "thumb.jpg").delete()
+                            }
+                            refresh()
+                            selectedDocument = documents.firstOrNull { it.dir.absolutePath == doc.dir.absolutePath }
+                            Toast.makeText(context, "Páginas eliminadas", Toast.LENGTH_SHORT).show()
+                        },
+                        onPdfSettings = { pdfSettingsDoc = doc }
                     )
                 }
             }
@@ -1567,6 +1621,78 @@ fun ScannerApp() {
         }
     }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PdfSettingsDialog(
+    initialSizeName: String,
+    initialOrientation: PdfGenerator.Orientation,
+    initialScale: PdfGenerator.ScaleMode,
+    onDismiss: () -> Unit,
+    onApply: (PdfPageSize, PdfGenerator.Orientation, PdfGenerator.ScaleMode) -> Unit
+) {
+    var selectedSize by remember { mutableStateOf(PdfGenerator.PAGE_SIZES.firstOrNull { it.name == initialSizeName } ?: PdfGenerator.PAGE_SIZES[1]) }
+    var selectedOrientation by remember { mutableStateOf(initialOrientation) }
+    var selectedScale by remember { mutableStateOf(initialScale) }
+    var sizeMenuOpen by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ajustes del PDF") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Tamaño de página", style = MaterialTheme.typography.labelMedium)
+                Box {
+                    TextButton(onClick = { sizeMenuOpen = true }) {
+                        Text(selectedSize.name)
+                    }
+                    DropdownMenu(expanded = sizeMenuOpen, onDismissRequest = { sizeMenuOpen = false }) {
+                        PdfGenerator.PAGE_SIZES.forEach { size ->
+                            DropdownMenuItem(
+                                text = { Text(size.name) },
+                                onClick = { selectedSize = size; sizeMenuOpen = false }
+                            )
+                        }
+                    }
+                }
+                Text("Orientación", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(PdfGenerator.Orientation.Auto, PdfGenerator.Orientation.Vertical, PdfGenerator.Orientation.Horizontal).forEach { o ->
+                        TextButton(
+                            onClick = { selectedOrientation = o },
+                            modifier = Modifier.background(
+                                if (selectedOrientation == o) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else androidx.compose.ui.graphics.Color.Transparent,
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                            )
+                        ) { Text(o.name) }
+                    }
+                }
+                Text("Escala", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(
+                        PdfGenerator.ScaleMode.FitPage to "Adaptar a página entera",
+                        PdfGenerator.ScaleMode.FitWidthOrHeight to "Adaptar a anchura o altura"
+                    ).forEach { (mode, label) ->
+                        TextButton(
+                            onClick = { selectedScale = mode },
+                            modifier = Modifier.background(
+                                if (selectedScale == mode) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else androidx.compose.ui.graphics.Color.Transparent,
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                            )
+                        ) { Text(label) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onApply(selectedSize, selectedOrientation, selectedScale) }) {
+                Text("Aplicar")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar") }
+        }
+    )
 }
 
 // Image with pinch-to-zoom (1x-5x) and double-tap to zoom in/out.
@@ -2630,16 +2756,26 @@ private fun DocumentDetailScreen(
     onInsertBlank: () -> Unit,
     onOpenPage: (Int) -> Unit,
     onScanNew: () -> Unit,
-    onOcr: () -> Unit
+    onOcr: () -> Unit,
+    onDeletePages: (List<File>) -> Unit = {},
+    onPdfSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var topMenuOpen by remember { mutableStateOf(false) }
     var bottomMenuOpen by remember { mutableStateOf(false) }
     var sortMode by remember { mutableStateOf(0) }
+    // Selection mode: the detail screen's own function (was a toast).
+    var selectMode by remember { mutableStateOf(false) }
+    var selectedPages by remember { mutableStateOf(setOf<File>()) }
 
     val pageFiles = remember(doc.dir.absolutePath) {
         doc.dir.listFiles { f -> f.name.startsWith("page_") && f.name.endsWith(".jpg") }
             ?.sortedBy { it.name } ?: emptyList()
+    }
+    // "Ordenar" actually reorders the grid now (it used to cycle a state
+    // nobody read): 0 = orden original, 1 = invertido.
+    val shownPages = remember(pageFiles, sortMode) {
+        if (sortMode == 1) pageFiles.reversed() else pageFiles
     }
     val totalSize = remember(doc) {
         pageFiles.sumOf { it.length() }
@@ -2654,15 +2790,40 @@ private fun DocumentDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(doc.name) },
+                title = { Text(if (selectMode) "${selectedPages.size} seleccionadas" else doc.name) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
+                    IconButton(onClick = {
+                        if (selectMode) {
+                            selectMode = false
+                            selectedPages = emptySet()
+                        } else {
+                            onBack()
+                        }
+                    }) {
+                        Icon(
+                            if (selectMode) Icons.Default.Close else Icons.Default.ArrowBack,
+                            contentDescription = "Atrás"
+                        )
                     }
                 },
                 actions = {
-                    IconButton(onClick = onPreviewPdf) {
-                        Icon(Icons.Default.Description, contentDescription = "PDF")
+                    if (selectMode) {
+                        IconButton(
+                            onClick = {
+                                if (selectedPages.isNotEmpty()) {
+                                    onDeletePages(selectedPages.toList())
+                                    selectedPages = emptySet()
+                                    selectMode = false
+                                }
+                            },
+                            enabled = selectedPages.isNotEmpty()
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = "Eliminar seleccionadas")
+                        }
+                    } else {
+                        IconButton(onClick = onPreviewPdf) {
+                            Icon(Icons.Default.Description, contentDescription = "PDF")
+                        }
                     }
                     Box {
                         IconButton(onClick = { topMenuOpen = true }) {
@@ -2674,7 +2835,8 @@ private fun DocumentDetailScreen(
                                 leadingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
                                 onClick = {
                                     topMenuOpen = false
-                                    Toast.makeText(context, "Seleccionar próximamente", Toast.LENGTH_SHORT).show()
+                                    selectMode = true
+                                    selectedPages = emptySet()
                                 }
                             )
                             DropdownMenuItem(
@@ -2682,8 +2844,12 @@ private fun DocumentDetailScreen(
                                 leadingIcon = { Icon(Icons.Default.Menu, contentDescription = null) },
                                 onClick = {
                                     topMenuOpen = false
-                                    sortMode = (sortMode + 1) % 3
-                                    Toast.makeText(context, "Orden cambiado", Toast.LENGTH_SHORT).show()
+                                    sortMode = (sortMode + 1) % 2
+                                    Toast.makeText(
+                                        context,
+                                        if (sortMode == 0) "Orden: original" else "Orden: invertido",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                 }
                             )
                             DropdownMenuItem(
@@ -2711,7 +2877,7 @@ private fun DocumentDetailScreen(
                                 leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) },
                                 onClick = {
                                     topMenuOpen = false
-                                    Toast.makeText(context, "Ajustes del PDF próximamente", Toast.LENGTH_SHORT).show()
+                                    onPdfSettings()
                                 }
                             )
                         }
@@ -2781,12 +2947,26 @@ private fun DocumentDetailScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                gridItemsIndexed(pageFiles) { index, file ->
+                gridItemsIndexed(shownPages) { index, file ->
+                    // Map back to the original page order: the viewer opens
+                    // pages by their index in pageFiles, not in shownPages.
+                    val originalIndex = pageFiles.indexOf(file)
+                    val isSelected = file in selectedPages
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(0.75f)
-                            .clickable { onOpenPage(index) }
+                            .border(
+                                width = if (isSelected) 3.dp else 0.dp,
+                                color = if (isSelected) androidx.compose.ui.graphics.Color(0xFF00ABA9) else androidx.compose.ui.graphics.Color.Transparent
+                            )
+                            .clickable {
+                                if (selectMode) {
+                                    selectedPages = if (isSelected) selectedPages - file else selectedPages + file
+                                } else {
+                                    onOpenPage(originalIndex)
+                                }
+                            }
                     ) {
                         val bmp = remember(file.absolutePath + file.lastModified()) {
                             decodeScaled(file, 600)
@@ -2801,6 +2981,24 @@ private fun DocumentDetailScreen(
                         } else {
                             Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
                                 Text("${index + 1}")
+                            }
+                        }
+                        if (selectMode) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(8.dp)
+                                    .size(28.dp)
+                                    .background(
+                                        if (isSelected) androidx.compose.ui.graphics.Color(0xFF00ABA9) else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f),
+                                        shape = androidx.compose.foundation.shape.CircleShape
+                                    )
+                                    .border(2.dp, androidx.compose.ui.graphics.Color(0xFF00ABA9), shape = androidx.compose.foundation.shape.CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSelected) {
+                                    Icon(Icons.Default.Check, contentDescription = "Seleccionada", tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(18.dp))
+                                }
                             }
                         }
                         Row(
