@@ -14,36 +14,11 @@ import org.opencv.imgproc.Imgproc
 object EdgeDetector {
 
     fun autoCrop(src: Bitmap): Bitmap {
+        val corners = detectCorners(src) ?: return src
         return try {
             val mat = Mat()
             Utils.bitmapToMat(src, mat)
-            val gray = Mat()
-            Imgproc.cvtColor(mat, gray, Imgproc.COLOR_RGBA2GRAY)
-            val blur = Mat()
-            Imgproc.GaussianBlur(gray, blur, Size(5.0, 5.0), 0.0)
-            val edges = Mat()
-            Imgproc.Canny(blur, edges, 75.0, 200.0)
-            val contours = mutableListOf<MatOfPoint>()
-            val hierarchy = Mat()
-            Imgproc.findContours(edges, contours, hierarchy, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
-            if (contours.isEmpty()) {
-                mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
-                return src
-            }
-            val largest = contours.maxByOrNull { Imgproc.contourArea(it) } ?: run {
-                mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
-                return src
-            }
-            val peri = Imgproc.arcLength(MatOfPoint2f(*largest.toArray()), true)
-            val approx = MatOfPoint2f()
-            Imgproc.approxPolyDP(MatOfPoint2f(*largest.toArray()), approx, 0.02 * peri, true)
-            val points = approx.toArray()
-            if (points.size != 4) {
-                mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
-                approx.release()
-                return src
-            }
-            val ordered = orderPoints(points)
+            val ordered = corners
             val width = maxOf(
                 distance(ordered[0], ordered[1]),
                 distance(ordered[2], ordered[3])
@@ -64,8 +39,7 @@ object EdgeDetector {
             Imgproc.warpPerspective(mat, warped, transform, Size(width.toDouble(), height.toDouble()))
             val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             Utils.matToBitmap(warped, result)
-            mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
-            warped.release(); transform.release(); srcPts.release(); dst.release(); approx.release()
+            mat.release(); warped.release(); transform.release(); srcPts.release(); dst.release()
             result
         } catch (e: Throwable) {
             src
@@ -73,6 +47,14 @@ object EdgeDetector {
     }
 
     fun detectCorners(src: Bitmap): Array<Point>? {
+        for ((low, high) in listOf(Pair(75.0, 200.0), Pair(50.0, 150.0), Pair(30.0, 100.0))) {
+            val found = detectCornersWithThreshold(src, low, high)
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun detectCornersWithThreshold(src: Bitmap, low: Double, high: Double): Array<Point>? {
         return try {
             val mat = Mat()
             Utils.bitmapToMat(src, mat)
@@ -81,7 +63,7 @@ object EdgeDetector {
             val blur = Mat()
             Imgproc.GaussianBlur(gray, blur, Size(5.0, 5.0), 0.0)
             val edges = Mat()
-            Imgproc.Canny(blur, edges, 75.0, 200.0)
+            Imgproc.Canny(blur, edges, low, high)
             val contours = mutableListOf<MatOfPoint>()
             val hierarchy = Mat()
             Imgproc.findContours(edges, contours, hierarchy, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)

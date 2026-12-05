@@ -39,17 +39,19 @@ object ImageFilters {
     }
 
     fun enhanceContrast(src: Bitmap): Bitmap {
+        // Foto: contraste moderado + saturación, colores vivos
         val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val paint = Paint()
         val cm = ColorMatrix(
             floatArrayOf(
-                1.25f, 0f, 0f, 0f, -20f,
-                0f, 1.25f, 0f, 0f, -20f,
-                0f, 0f, 1.25f, 0f, -20f,
+                1.15f, 0f, 0f, 0f, 5f,
+                0f, 1.15f, 0f, 0f, 5f,
+                0f, 0f, 1.15f, 0f, 5f,
                 0f, 0f, 0f, 1f, 0f
             )
         )
+        cm.setSaturation(1.2f)
         paint.colorFilter = ColorMatrixColorFilter(cm)
         canvas.drawBitmap(src, 0f, 0f, paint)
         return out
@@ -60,43 +62,46 @@ object ImageFilters {
         val canvas = Canvas(out)
         val paint = Paint()
         val cm = ColorMatrix()
-        cm.setSaturation(1.35f)
+        cm.setSaturation(1.4f)
         paint.colorFilter = ColorMatrixColorFilter(cm)
         canvas.drawBitmap(src, 0f, 0f, paint)
         return out
     }
 
     fun docFilter(src: Bitmap): Bitmap {
-        // Doc mode: boost contrast + slight sharpen via blackWhite threshold tuned
+        // Doc: gris + contraste alto, fondo blanco, texto nítido
         val gray = grayscale(src)
         val out = Bitmap.createBitmap(gray.width, gray.height, Bitmap.Config.ARGB_8888)
-        val pixels = IntArray(gray.width * gray.height)
-        gray.getPixels(pixels, 0, gray.width, 0, 0, gray.width, gray.height)
-        for (i in pixels.indices) {
-            val p = pixels[i]
-            val lum = android.graphics.Color.red(p)
-            val v = if (lum > 140) 255 else 0
-            pixels[i] = android.graphics.Color.rgb(v, v, v)
-        }
-        out.setPixels(pixels, 0, gray.width, 0, 0, gray.width, gray.height)
+        val canvas = Canvas(out)
+        val paint = Paint()
+        val cm = ColorMatrix(
+            floatArrayOf(
+                1.35f, 0f, 0f, 0f, -15f,
+                0f, 1.35f, 0f, 0f, -15f,
+                0f, 0f, 1.35f, 0f, -15f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        paint.colorFilter = ColorMatrixColorFilter(cm)
+        canvas.drawBitmap(gray, 0f, 0f, paint)
         gray.recycle()
         return out
     }
 
     fun magicFilter(src: Bitmap): Bitmap {
-        // Claro / magic wand: brightness + contrast + saturation boost
+        // Claro: más brillo, contraste suave, colores claros
         val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val paint = Paint()
         val cm = ColorMatrix(
             floatArrayOf(
-                1.18f, 0f, 0f, 0f, 12f,
-                0f, 1.18f, 0f, 0f, 12f,
-                0f, 0f, 1.18f, 0f, 12f,
+                0.95f, 0f, 0f, 0f, 35f,
+                0f, 0.95f, 0f, 0f, 35f,
+                0f, 0f, 0.95f, 0f, 35f,
                 0f, 0f, 0f, 1f, 0f
             )
         )
-        cm.setSaturation(1.2f)
+        cm.setSaturation(0.9f)
         paint.colorFilter = ColorMatrixColorFilter(cm)
         canvas.drawBitmap(src, 0f, 0f, paint)
         return out

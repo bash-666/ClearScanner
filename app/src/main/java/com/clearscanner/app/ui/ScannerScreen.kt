@@ -165,6 +165,7 @@ fun ScannerApp() {
     var viewerPageIndex by remember { mutableStateOf(0) }
     var etiquetaPageFile by remember { mutableStateOf<File?>(null) }
     val pages = remember { mutableStateListOf<File>() }
+    val originalBackup = remember { mutableMapOf<String, File>() }
     val documents = remember { mutableStateListOf<ScanDocument>() }
     var currentFolder by remember { mutableStateOf<File?>(null) }
     var gridView by remember { mutableStateOf(false) }
@@ -312,6 +313,7 @@ fun ScannerApp() {
                 PdfGenerator.createPdf(savedPages, pdfOut)
                 withContext(Dispatchers.Main) {
                     pages.clear()
+                    originalBackup.clear()
                     filterMode = FilterMode.Original
                     screen = Screen.Home
                     isProcessing = false
@@ -404,7 +406,13 @@ fun ScannerApp() {
             try {
                 val newPages = mutableListOf<File>()
                 pages.forEach { src ->
-                    val bmp = BitmapFactory.decodeFile(src.absolutePath) ?: return@forEach
+                    // Keep original backup so filters are reversible (B/N -> Color)
+                    val backup = originalBackup.getOrPut(src.absolutePath) {
+                        val b = File(context.cacheDir, "backup_${src.name.hashCode()}_${System.currentTimeMillis()}.jpg")
+                        try { src.copyTo(b, overwrite = true) } catch (e: Exception) { return@getOrPut src }
+                        b
+                    }
+                    val bmp = BitmapFactory.decodeFile(backup.absolutePath) ?: return@forEach
                     val filtered = when (mode) {
                         FilterMode.Original -> bmp
                         FilterMode.Grises -> ImageFilters.grayscale(bmp)
@@ -929,6 +937,7 @@ fun ScannerApp() {
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 DropdownMenuItem(
                                     text = { Text(if (selectionMode) "Salir de selección" else "Seleccionar") },
+                                    leadingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
                                     onClick = {
                                         selectionMode = !selectionMode
                                         selected.clear()
@@ -937,6 +946,7 @@ fun ScannerApp() {
                                 )
                                 DropdownMenuItem(
                                     text = { Text(if (gridView) "Ver lista" else "Ver cuadrícula") },
+                                    leadingIcon = { Icon(Icons.Default.Menu, contentDescription = null) },
                                     onClick = {
                                         gridView = !gridView
                                         menuOpen = false
@@ -944,6 +954,7 @@ fun ScannerApp() {
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Ordenar") },
+                                    leadingIcon = { Icon(Icons.Default.Menu, contentDescription = null) },
                                     onClick = {
                                         showSortDialog = true
                                         menuOpen = false
@@ -951,6 +962,7 @@ fun ScannerApp() {
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Importar PDF") },
+                                    leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) },
                                     onClick = {
                                         importPdfLauncher.launch(arrayOf("application/pdf"))
                                         menuOpen = false
@@ -958,6 +970,7 @@ fun ScannerApp() {
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Importar imágenes") },
+                                    leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null) },
                                     onClick = {
                                         importImagesLauncher.launch(arrayOf("image/*"))
                                         menuOpen = false
@@ -965,6 +978,7 @@ fun ScannerApp() {
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Nueva carpeta") },
+                                    leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) },
                                     onClick = {
                                         showNewFolderDialog = true
                                         menuOpen = false
@@ -972,6 +986,7 @@ fun ScannerApp() {
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Insertar página en blanco") },
+                                    leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
                                     onClick = {
                                         pages.clear()
                                         insertBlankPage()
@@ -1458,19 +1473,19 @@ private fun ListDocRow(
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     if (doc.isFolder) {
-                        DropdownMenuItem(text = { Text("Abrir") }, onClick = { menuOpen = false; onClick() })
-                        DropdownMenuItem(text = { Text("Cambiar nombre") }, onClick = { menuOpen = false; onRename() })
-                        DropdownMenuItem(text = { Text("Eliminar") }, onClick = { menuOpen = false; onDelete() })
+                        DropdownMenuItem(text = { Text("Abrir") }, leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) }, onClick = { menuOpen = false; onClick() })
+                        DropdownMenuItem(text = { Text("Cambiar nombre") }, leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }, onClick = { menuOpen = false; onRename() })
+                        DropdownMenuItem(text = { Text("Eliminar") }, leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) }, onClick = { menuOpen = false; onDelete() })
                     } else {
-                        DropdownMenuItem(text = { Text("Vista previa de PDF") }, onClick = { menuOpen = false; onPreview() })
-                        DropdownMenuItem(text = { Text("Compartir") }, onClick = { menuOpen = false; onShare() })
-                        DropdownMenuItem(text = { Text("Enviar correo") }, onClick = { menuOpen = false; onEmail() })
-                        DropdownMenuItem(text = { Text("Imprimir") }, onClick = { menuOpen = false; onPrint() })
-                        DropdownMenuItem(text = { Text("Guardar en el álbum") }, onClick = { menuOpen = false; onSaveAlbum() })
-                        DropdownMenuItem(text = { Text("Guardar en almacenamiento") }, onClick = { menuOpen = false; onSaveStorage() })
-                        DropdownMenuItem(text = { Text("Cambiar nombre") }, onClick = { menuOpen = false; onRename() })
-                        DropdownMenuItem(text = { Text("Mover") }, onClick = { menuOpen = false; onMove() })
-                        DropdownMenuItem(text = { Text("Eliminar") }, onClick = { menuOpen = false; onDelete() })
+                        DropdownMenuItem(text = { Text("Vista previa de PDF") }, leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) }, onClick = { menuOpen = false; onPreview() })
+                        DropdownMenuItem(text = { Text("Compartir") }, leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) }, onClick = { menuOpen = false; onShare() })
+                        DropdownMenuItem(text = { Text("Enviar correo") }, leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) }, onClick = { menuOpen = false; onEmail() })
+                        DropdownMenuItem(text = { Text("Imprimir") }, leadingIcon = { Icon(Icons.Default.Print, contentDescription = null) }, onClick = { menuOpen = false; onPrint() })
+                        DropdownMenuItem(text = { Text("Guardar en el álbum") }, leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null) }, onClick = { menuOpen = false; onSaveAlbum() })
+                        DropdownMenuItem(text = { Text("Guardar en almacenamiento") }, leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) }, onClick = { menuOpen = false; onSaveStorage() })
+                        DropdownMenuItem(text = { Text("Cambiar nombre") }, leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }, onClick = { menuOpen = false; onRename() })
+                        DropdownMenuItem(text = { Text("Mover") }, leadingIcon = { Icon(Icons.Default.ArrowForward, contentDescription = null) }, onClick = { menuOpen = false; onMove() })
+                        DropdownMenuItem(text = { Text("Eliminar") }, leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) }, onClick = { menuOpen = false; onDelete() })
                     }
                 }
             }
@@ -2401,10 +2416,12 @@ private fun PdfViewerScreen(
                         DropdownMenu(expanded = topMenuOpen, onDismissRequest = { topMenuOpen = false }) {
                             DropdownMenuItem(
                                 text = { Text("Extraer texto (OCR)") },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                                 onClick = { topMenuOpen = false; onOcr() }
                             )
                             DropdownMenuItem(
                                 text = { Text("Compartir") },
+                                leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
                                 onClick = { topMenuOpen = false; onShare() }
                             )
                         }

@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +36,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -161,8 +165,31 @@ fun EdgeAdjustScreen(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { resetCorners() }) {
-                    Icon(Icons.Default.Crop, contentDescription = "Reiniciar", tint = Color.White)
+                IconButton(onClick = {
+                    // Re-run auto-detect
+                    val bmp = bitmap
+                    if (bmp != null) {
+                        CoroutineScope(Dispatchers.IO).launch {
+                            try {
+                                val detected = com.clearscanner.app.scanner.EdgeDetector.detectCorners(bmp)
+                                if (detected != null && detected.size == 4) {
+                                    val normalized = detected.map {
+                                        Offset(
+                                            (it.x / bmp.width).toFloat().coerceIn(0f, 1f),
+                                            (it.y / bmp.height).toFloat().coerceIn(0f, 1f)
+                                        )
+                                    }
+                                    withContext(Dispatchers.Main) { corners = normalized }
+                                } else {
+                                    withContext(Dispatchers.Main) {
+                                        android.widget.Toast.makeText(context, "No se detectó el borde", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            } catch (e: Exception) {}
+                        }
+                    }
+                }) {
+                    Icon(Icons.Default.Crop, contentDescription = "Auto", tint = Color.White)
                 }
                 IconButton(onClick = { resetCorners() }) {
                     Icon(Icons.Default.Fullscreen, contentDescription = "Pantalla completa", tint = Color.White)
@@ -201,7 +228,7 @@ fun EdgeAdjustScreen(
                     Canvas(
                         modifier = Modifier
                             .fillMaxSize()
-                            .pointerInput(corners, boxSize) {
+                            .pointerInput(boxSize) {
                                 detectDragGestures(
                                     onDragStart = { offset ->
                                         if (boxSize.width > 0 && boxSize.height > 0) {
@@ -308,6 +335,38 @@ fun EdgeAdjustScreen(
                             }
                         }
                     }
+                    // Magnifier loupe while dragging a corner
+                    if (draggingIndex in 0..3) {
+                        val dragCorner = corners.getOrNull(draggingIndex) ?: corners.firstOrNull()
+                        val bmpMag = bitmap
+                        if (dragCorner != null && bmpMag != null) {
+                            Box(
+                                modifier = Modifier
+                                    .size(140.dp)
+                                    .align(Alignment.TopStart)
+                                    .padding(16.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .border(3.dp, Color.Green, androidx.compose.foundation.shape.CircleShape)
+                                    .background(Color.Black)
+                            ) {
+                                Image(
+                                    bitmap = bmpMag.asImageBitmap(),
+                                    contentDescription = null,
+                                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                                        scaleX = 2.5f
+                                        scaleY = 2.5f
+                                        translationX = (0.5f - dragCorner.x) * size.width * 2.5f
+                                        translationY = (0.5f - dragCorner.y) * size.height * 2.5f
+                                    },
+                                    contentScale = ContentScale.FillBounds
+                                )
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    drawLine(Color.Green, Offset(size.width / 2f, 0f), Offset(size.width / 2f, size.height), 2f)
+                                    drawLine(Color.Green, Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 2f)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -320,7 +379,7 @@ private fun decodeScaledForEdit(file: java.io.File): Bitmap? {
         BitmapFactory.decodeFile(file.absolutePath, opts)
         if (opts.outWidth <= 0) return null
         var sample = 1
-        while (maxOf(opts.outWidth, opts.outHeight) / sample > 1200) sample *= 2
+        while (maxOf(opts.outWidth, opts.outHeight) / sample > 900) sample *= 2
         val o2 = BitmapFactory.Options().apply { inSampleSize = sample }
         BitmapFactory.decodeFile(file.absolutePath, o2)
     } catch (e: Exception) {
