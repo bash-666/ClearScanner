@@ -278,6 +278,14 @@ fun ScannerApp() {
     var filterMode by remember { mutableStateOf(FilterMode.Original) }
     var pdfSettingsDoc by remember { mutableStateOf<ScanDocument?>(null) }
 
+    fun openUrl(url: String) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+            Toast.makeText(context, "No se pudo abrir el enlace", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun rootDir(): File {
         val base = context.getExternalFilesDir("scans") ?: context.filesDir
         return File(base, "scans").apply { mkdirs() }
@@ -1122,7 +1130,7 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 1.9.6",
+                        "Versión 1.9.7",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
@@ -1133,8 +1141,8 @@ fun ScannerApp() {
                         Triple("Copia de seguridad", Icons.Default.Backup) { screen = Screen.Backup },
                         Triple("Papelera", Icons.Default.Delete) { screen = Screen.Trash },
                         Triple("Tutorial", Icons.Default.MenuBook) { screen = Screen.Tutorial },
-                        Triple("¡Me encanta esta app!", Icons.Default.Favorite) { Toast.makeText(context, "¡Gracias!", Toast.LENGTH_SHORT).show() },
-                        Triple("Contacto", Icons.Default.Mail) { Toast.makeText(context, "Próximamente", Toast.LENGTH_SHORT).show() },
+                        Triple("¡Me encanta esta app!", Icons.Default.Favorite) { openUrl("https://github.com/bash-666/ClearScanner") },
+                        Triple("Contacto", Icons.Default.Mail) { openUrl("https://github.com/bash-666/ClearScanner/issues") },
                         Triple("Acerca de", Icons.Default.Info) { screen = Screen.About }
                     )
                     drawerItems.forEach { (label, icon, action) ->
@@ -1489,7 +1497,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "1.9.6", onBack = { screen = Screen.Home })
+                AboutScreen(version = "1.9.7", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument
@@ -1605,7 +1613,10 @@ fun ScannerApp() {
                         },
                         signatureFile = pendingSignature,
                         onSignatureConsumed = { pendingSignature = null },
-                        onCreateSignature = { screen = Screen.Signature }
+                        onCreateSignature = { screen = Screen.Signature },
+                        scannedPages = documents.flatMap { d ->
+                            d.dir.listFiles { f -> f.name.startsWith("page_") && f.name.endsWith(".jpg") }?.toList() ?: emptyList()
+                        }
                     )
                 }
             }
@@ -1742,6 +1753,46 @@ private fun ZoomableImage(
             contentScale = ContentScale.Fit
         )
     }
+}
+
+// Signature scan: white paper becomes transparent so only the ink stays.
+private fun makeWhiteTransparent(src: Bitmap, threshold: Int = 235): Bitmap {
+    val scaled = if (maxOf(src.width, src.height) > 800) {
+        val s = 800f / maxOf(src.width, src.height)
+        Bitmap.createScaledBitmap(src, (src.width * s).toInt(), (src.height * s).toInt(), true)
+    } else {
+        src
+    }
+    val out = scaled.copy(Bitmap.Config.ARGB_8888, true)
+    val pixels = IntArray(out.width * out.height)
+    out.getPixels(pixels, 0, out.width, 0, 0, out.width, out.height)
+    for (i in pixels.indices) {
+        val px = pixels[i]
+        if (android.graphics.Color.red(px) > threshold &&
+            android.graphics.Color.green(px) > threshold &&
+            android.graphics.Color.blue(px) > threshold
+        ) {
+            pixels[i] = 0
+        }
+    }
+    out.setPixels(pixels, 0, out.width, 0, 0, out.width, out.height)
+    return out
+}
+
+// Text sticker: renders the typed text into a bitmap.
+private fun textBitmap(text: String, sizePx: Float, color: Int): Bitmap {
+    val paint = android.graphics.Paint().apply {
+        this.color = color
+        textSize = sizePx
+        isAntiAlias = true
+    }
+    val w = (paint.measureText(text) + 16).toInt().coerceAtLeast(10)
+    val fm = paint.fontMetrics
+    val h = (fm.bottom - fm.top + 16).toInt().coerceAtLeast(10)
+    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(out)
+    canvas.drawText(text, 8f, -fm.top + 8f, paint)
+    return out
 }
 
 private fun decodeScaled(file: File, maxDim: Int): Bitmap? {
@@ -3021,6 +3072,15 @@ private fun DocumentDetailScreen(
                                 color = androidx.compose.ui.graphics.Color.White,
                                 style = MaterialTheme.typography.labelSmall
                             )
+                            if (File(doc.dir, "nota_${originalIndex + 1}.txt").exists()) {
+                                Spacer(Modifier.width(6.dp))
+                                Icon(
+                                    Icons.Default.Description,
+                                    contentDescription = "Tiene nota",
+                                    tint = androidx.compose.ui.graphics.Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -3048,6 +3108,12 @@ private fun PdfViewerScreen(
     var currentPage by remember { mutableStateOf(initialPage) }
     var topMenuOpen by remember { mutableStateOf(false) }
     var bottomMenuOpen by remember { mutableStateOf(false) }
+    // Note: one text file per page, nota_<n>.txt inside the document folder.
+    var showNoteDialog by remember { mutableStateOf(false) }
+    var noteText by remember { mutableStateOf("") }
+    var noteVersion by remember { mutableStateOf(0) }
+    fun noteFile(page: Int) = File(doc.dir, "nota_${page + 1}.txt")
+    val hasNote = remember(currentPage, noteVersion) { noteFile(currentPage).exists() }
 
     val pageFiles = remember(doc.dir.absolutePath) {
         doc.dir.listFiles { f -> f.name.startsWith("page_") && f.name.endsWith(".jpg") }
@@ -3055,6 +3121,36 @@ private fun PdfViewerScreen(
     }
     if (currentPage >= pageFiles.size && pageFiles.isNotEmpty()) {
         currentPage = pageFiles.size - 1
+    }
+
+    if (showNoteDialog) {
+        AlertDialog(
+            onDismissRequest = { showNoteDialog = false },
+            title = { Text("Nota — página ${currentPage + 1}") },
+            text = {
+                OutlinedTextField(
+                    value = noteText,
+                    onValueChange = { noteText = it },
+                    label = { Text("Escribe tu nota") },
+                    modifier = Modifier.fillMaxWidth().height(180.dp),
+                    minLines = 4
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    try {
+                        val f = noteFile(currentPage)
+                        if (noteText.isBlank()) f.delete() else f.writeText(noteText)
+                        noteVersion++
+                        Toast.makeText(context, "Nota guardada", Toast.LENGTH_SHORT).show()
+                    } catch (e: Exception) {
+                        Toast.makeText(context, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
+                    }
+                    showNoteDialog = false
+                }) { Text("Guardar") }
+            },
+            dismissButton = { TextButton(onClick = { showNoteDialog = false }) { Text("Cancelar") } }
+        )
     }
 
     Scaffold(
@@ -3105,9 +3201,25 @@ private fun PdfViewerScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     IconButton(onClick = {
-                        Toast.makeText(context, "Nota próximamente", Toast.LENGTH_SHORT).show()
+                        noteText = try {
+                            noteFile(currentPage).takeIf { it.exists() }?.readText() ?: ""
+                        } catch (_: Exception) { "" }
+                        showNoteDialog = true
                     }) {
-                        Icon(Icons.Default.Description, contentDescription = "Nota")
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Description, contentDescription = "Nota")
+                            if (hasNote) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(8.dp)
+                                        .background(
+                                            androidx.compose.ui.graphics.Color(0xFF00ABA9),
+                                            androidx.compose.foundation.shape.CircleShape
+                                        )
+                                )
+                            }
+                        }
                     }
                     Text("Nota", style = MaterialTheme.typography.labelSmall)
                 }
@@ -3210,7 +3322,8 @@ private fun EtiquetaScreen(
     onDone: () -> Unit,
     signatureFile: File? = null,
     onSignatureConsumed: () -> Unit = {},
-    onCreateSignature: () -> Unit = {}
+    onCreateSignature: () -> Unit = {},
+    scannedPages: List<File> = emptyList()
 ) {
     val context = LocalContext.current
     var bitmap by remember(pageFile.absolutePath) {
@@ -3227,6 +3340,11 @@ private fun EtiquetaScreen(
     var sigRotation by remember { mutableStateOf(0f) }
     var sigSelected by remember { mutableStateOf(true) }
     var sigColor by remember { mutableStateOf(android.graphics.Color.BLACK) }
+    var showGrid by remember { mutableStateOf(false) }
+    var showTextDialog by remember { mutableStateOf(false) }
+    var showScannedDialog by remember { mutableStateOf(false) }
+    var textStickerText by remember { mutableStateOf("") }
+    var textStickerSize by remember { mutableStateOf(64f) }
     val penStrokes = remember { mutableStateListOf<PenStroke>() }
     var currentPenPoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
 
@@ -3277,6 +3395,38 @@ private fun EtiquetaScreen(
         }
     }
 
+    // Any image/text becomes a sticker using the same move/resize/rotate
+    // machinery as the signature.
+    fun placeSticker(bmp: Bitmap?) {
+        if (bmp == null) return
+        sigBitmap = bmp
+        sigCenter = Offset(0.5f, 0.5f)
+        sigScale = 1f
+        sigRotation = 0f
+        sigSelected = true
+    }
+
+    val pickImageSticker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val bmp = try {
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            } catch (_: Exception) { null }
+            if (bmp != null) {
+                val scaled = if (maxOf(bmp.width, bmp.height) > 800) {
+                    val s = 800f / maxOf(bmp.width, bmp.height)
+                    Bitmap.createScaledBitmap(bmp, (bmp.width * s).toInt(), (bmp.height * s).toInt(), true)
+                } else {
+                    bmp
+                }
+                placeSticker(scaled)
+            }
+        }
+    }
+
+    val scanSignature = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
+        if (bmp != null) placeSticker(makeWhiteTransparent(bmp))
+    }
+
     fun pushUndo() {
         bitmap?.let {
             undoStack.add(it.copy(Bitmap.Config.ARGB_8888, true))
@@ -3309,6 +3459,87 @@ private fun EtiquetaScreen(
         )
         canvas.drawBitmap(sig, matrix, null)
         return out
+    }
+
+    if (showTextDialog) {
+        AlertDialog(
+            onDismissRequest = { showTextDialog = false },
+            title = { Text("Agregar texto") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = textStickerText,
+                        onValueChange = { textStickerText = it },
+                        label = { Text("Texto") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Tamaño")
+                        Spacer(Modifier.width(8.dp))
+                        Slider(
+                            value = textStickerSize,
+                            onValueChange = { textStickerSize = it },
+                            valueRange = 32f..160f,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text("${textStickerSize.toInt()}")
+                    }
+                    Text("Usa el color del lápiz seleccionado", style = MaterialTheme.typography.labelSmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (textStickerText.isNotBlank()) {
+                        placeSticker(textBitmap(textStickerText, textStickerSize, penColor))
+                        textStickerText = ""
+                    }
+                    showTextDialog = false
+                }) { Text("Agregar") }
+            },
+            dismissButton = { TextButton(onClick = { showTextDialog = false }) { Text("Cancelar") } }
+        )
+    }
+
+    if (showScannedDialog) {
+        AlertDialog(
+            onDismissRequest = { showScannedDialog = false },
+            title = { Text("Imágenes digitalizadas") },
+            text = {
+                if (scannedPages.isEmpty()) {
+                    Text("Aún no hay imágenes digitalizadas")
+                } else {
+                    LazyColumn(modifier = Modifier.fillMaxWidth().height(360.dp)) {
+                        items(scannedPages.size) { idx ->
+                            val file = scannedPages[idx]
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        placeSticker(decodeScaled(file, 800))
+                                        showScannedDialog = false
+                                    }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val thumb = remember(file.absolutePath) { decodeScaled(file, 200) }
+                                if (thumb != null) {
+                                    Image(
+                                        bitmap = thumb.asImageBitmap(),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(56.dp),
+                                        contentScale = ContentScale.Fit
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(file.parentFile?.name ?: file.name)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showScannedDialog = false }) { Text("Cerrar") } }
+        )
     }
 
     Scaffold(
@@ -3372,7 +3603,7 @@ private fun EtiquetaScreen(
                                 leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) },
                                 onClick = {
                                     showPlusMenu = false
-                                    Toast.makeText(context, "Próximamente", Toast.LENGTH_SHORT).show()
+                                    showScannedDialog = true
                                 }
                             )
                             DropdownMenuItem(
@@ -3388,7 +3619,7 @@ private fun EtiquetaScreen(
                                 leadingIcon = { Icon(Icons.Default.CameraAlt, contentDescription = null) },
                                 onClick = {
                                     showPlusMenu = false
-                                    Toast.makeText(context, "Próximamente", Toast.LENGTH_SHORT).show()
+                                    scanSignature.launch()
                                 }
                             )
                             DropdownMenuItem(
@@ -3396,7 +3627,7 @@ private fun EtiquetaScreen(
                                 leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null) },
                                 onClick = {
                                     showPlusMenu = false
-                                    Toast.makeText(context, "Próximamente", Toast.LENGTH_SHORT).show()
+                                    pickImageSticker.launch("image/*")
                                 }
                             )
                             DropdownMenuItem(
@@ -3404,7 +3635,7 @@ private fun EtiquetaScreen(
                                 leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) },
                                 onClick = {
                                     showPlusMenu = false
-                                    Toast.makeText(context, "Próximamente", Toast.LENGTH_SHORT).show()
+                                    showTextDialog = true
                                 }
                             )
                         }
@@ -3412,10 +3643,12 @@ private fun EtiquetaScreen(
                     IconButton(onClick = { isEraser = true }) {
                         Icon(Icons.Default.Delete, contentDescription = "Borrador", tint = if (isEraser) androidx.compose.ui.graphics.Color(0xFF00ABA9) else androidx.compose.ui.graphics.Color.White)
                     }
-                    IconButton(onClick = {
-                        Toast.makeText(context, "Cuadrícula próximamente", Toast.LENGTH_SHORT).show()
-                    }) {
-                        Icon(Icons.Default.Menu, contentDescription = "Cuadrícula", tint = androidx.compose.ui.graphics.Color.White)
+                    IconButton(onClick = { showGrid = !showGrid }) {
+                        Icon(
+                            Icons.Default.Menu,
+                            contentDescription = "Cuadrícula",
+                            tint = if (showGrid) androidx.compose.ui.graphics.Color(0xFF00ABA9) else androidx.compose.ui.graphics.Color.White
+                        )
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -3574,6 +3807,39 @@ private fun EtiquetaScreen(
                                     alpha = stroke.opacity / 100f
                                 )
                             }
+                        }
+                    }
+                    // Grid overlay (Cuadrícula): faint guide lines, never saved.
+                    if (showGrid) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val stepX = size.width / 8f
+                            val stepY = size.height / 8f
+                            for (i in 1..7) {
+                                drawLine(
+                                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.5f),
+                                    start = Offset(stepX * i, 0f),
+                                    end = Offset(stepX * i, size.height),
+                                    strokeWidth = 1f
+                                )
+                                drawLine(
+                                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.5f),
+                                    start = Offset(0f, stepY * i),
+                                    end = Offset(size.width, stepY * i),
+                                    strokeWidth = 1f
+                                )
+                            }
+                            drawLine(
+                                color = androidx.compose.ui.graphics.Color(0xFF00ABA9),
+                                start = Offset(size.width / 2f, 0f),
+                                end = Offset(size.width / 2f, size.height),
+                                strokeWidth = 2f
+                            )
+                            drawLine(
+                                color = androidx.compose.ui.graphics.Color(0xFF00ABA9),
+                                start = Offset(0f, size.height / 2f),
+                                end = Offset(size.width, size.height / 2f),
+                                strokeWidth = 2f
+                            )
                         }
                     }
                     // Signature sticker overlay
