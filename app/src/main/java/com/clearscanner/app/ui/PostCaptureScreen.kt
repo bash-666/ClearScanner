@@ -312,7 +312,7 @@ private fun decodeForEdit(file: File): Bitmap? {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EraserScreen(
+fun EraserScreen(
     initialBitmap: Bitmap?,
     eraserColor: Int,
     eraserSize: Float,

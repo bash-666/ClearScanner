@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FlashlightOn
@@ -71,6 +72,7 @@ import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -124,8 +126,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Screen { Home, Camera, EdgeAdjust, PostCapture, Edit }
-private enum class FilterMode { Original, Grises, BlancoNegro, Contraste }
+private enum class Screen { Home, Camera, EdgeAdjust, Edit }
+private enum class FilterMode { Original, Grises, BlancoNegro, Contraste, Foto, Doc, Claro, Color }
 private enum class SortMode { FechaDesc, FechaAsc, Nombre, Tamano }
 
 private data class ScanDocument(
@@ -145,6 +147,7 @@ fun ScannerApp() {
     val context = LocalContext.current
     var screen by remember { mutableStateOf(Screen.Home) }
     var pendingCaptureFile by remember { mutableStateOf<File?>(null) }
+    var edgeAdjustPageIndex by remember { mutableStateOf<Int?>(null) }
     val pages = remember { mutableStateListOf<File>() }
     val documents = remember { mutableStateListOf<ScanDocument>() }
     var currentFolder by remember { mutableStateOf<File?>(null) }
@@ -391,6 +394,10 @@ fun ScannerApp() {
                         FilterMode.Grises -> ImageFilters.grayscale(bmp)
                         FilterMode.BlancoNegro -> ImageFilters.blackWhite(bmp)
                         FilterMode.Contraste -> ImageFilters.enhanceContrast(bmp)
+                        FilterMode.Foto -> ImageFilters.enhanceContrast(bmp)
+                        FilterMode.Doc -> ImageFilters.docFilter(bmp)
+                        FilterMode.Claro -> ImageFilters.magicFilter(bmp)
+                        FilterMode.Color -> ImageFilters.colorEnhance(bmp)
                     }
                     if (filtered !== bmp) bmp.recycle()
                     val out = File(src.parentFile, src.name)
@@ -839,6 +846,7 @@ fun ScannerApp() {
 
     Scaffold(
         topBar = {
+            if (screen == Screen.Home || screen == Screen.Camera) {
             TopAppBar(
                 title = {
                     if (searchActive) {
@@ -940,6 +948,7 @@ fun ScannerApp() {
                     }
                 }
             )
+            }
         },
         bottomBar = {
             if (screen == Screen.Home) {
@@ -1038,34 +1047,21 @@ fun ScannerApp() {
                     EdgeAdjustScreen(
                         imageFile = file,
                         onConfirm = { cropped ->
-                            pendingCaptureFile = cropped
-                            screen = Screen.PostCapture
-                        },
-                        onCancel = {
-                            pendingCaptureFile = null
-                            screen = Screen.Home
-                        }
-                    )
-                }
-            }
-            Screen.PostCapture -> {
-                val file = pendingCaptureFile
-                if (file == null) {
-                    LaunchedEffect(Unit) { screen = Screen.Home }
-                } else {
-                    PostCaptureScreen(
-                        imageFile = file,
-                        onConfirm = { finalFile ->
-                            pages.add(finalFile)
+                            val idx = edgeAdjustPageIndex
+                            if (idx != null && idx < pages.size) {
+                                pages[idx] = cropped
+                            } else {
+                                pages.add(cropped)
+                            }
+                            edgeAdjustPageIndex = null
                             pendingCaptureFile = null
                             screen = Screen.Edit
                         },
-                        onBack = {
+                        onCancel = {
+                            val idx = edgeAdjustPageIndex
+                            edgeAdjustPageIndex = null
                             pendingCaptureFile = null
-                            screen = Screen.Home
-                        },
-                        onAdjustEdges = {
-                            screen = Screen.EdgeAdjust
+                            screen = if (idx != null) Screen.Edit else Screen.Home
                         }
                     )
                 }
@@ -1085,6 +1081,13 @@ fun ScannerApp() {
                 onRemoveLast = { if (pages.isNotEmpty()) pages.removeAt(pages.lastIndex) },
                 onFilter = { applyFilter(it) },
                 onAutoCrop = { autoCropAll() },
+                onAdjustEdges = { index ->
+                    if (index < pages.size) {
+                        edgeAdjustPageIndex = index
+                        pendingCaptureFile = pages[index]
+                        screen = Screen.EdgeAdjust
+                    }
+                },
                 onOcr = { runOcrForPages() },
                 onSave = { saveDocument() }
             )
@@ -1368,6 +1371,7 @@ private fun ListDocRow(
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditScreen(
     padding: PaddingValues,
@@ -1381,57 +1385,308 @@ private fun EditScreen(
     onRemoveLast: () -> Unit,
     onFilter: (FilterMode) -> Unit,
     onAutoCrop: () -> Unit,
+    onAdjustEdges: (Int) -> Unit,
     onOcr: () -> Unit,
     onSave: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
-        Text("Editar documento", style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(8.dp))
-        Text("Páginas (${pages.size})", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(8.dp))
-        if (pages.isEmpty()) {
-            Text("Sin páginas. Agrega una foto o importa imágenes.")
-        } else {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                itemsIndexed(pages) { index, file ->
-                    PageThumb(file = file, index = index + 1)
+    val context = LocalContext.current
+    var selectedPage by remember { mutableStateOf(0) }
+    var showAdjust by remember { mutableStateOf(false) }
+    var showEraser by remember { mutableStateOf(false) }
+    var brightness by remember { mutableStateOf(0) }
+    var contrast by remember { mutableStateOf(0) }
+    var saturation by remember { mutableStateOf(0) }
+    val undoStack = remember { mutableListOf<Bitmap>() }
+    val redoStack = remember { mutableListOf<Bitmap>() }
+
+    if (selectedPage >= pages.size && pages.isNotEmpty()) {
+        selectedPage = pages.size - 1
+    }
+
+    fun rotateCurrentPage(degrees: Float) {
+        if (pages.isEmpty()) return
+        val idx = selectedPage.coerceIn(0, pages.size - 1)
+        val file = pages[idx]
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val bmp = BitmapFactory.decodeFile(file.absolutePath) ?: return@launch
+                val rotated = com.clearscanner.app.scanner.PerspectiveCropper.rotate(bmp, degrees)
+                bmp.recycle()
+                val out = File(file.parentFile, "page_${System.currentTimeMillis()}.jpg")
+                FileOutputStream(out).use { rotated.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                rotated.recycle()
+                withContext(Dispatchers.Main) {
+                    // Replace in list via callback hack: remove and insert at same index
+                    // pages is List<File> (read-only view of StateList), cast to MutableList
+                    @Suppress("UNCHECKED_CAST")
+                    val mutablePages = pages as? MutableList<File>
+                    mutablePages?.let {
+                        it[idx] = out
+                    }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, "Error al girar: ${e.message}", Toast.LENGTH_SHORT).show()
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Text("Filtros", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = filterMode == FilterMode.Original, onClick = { onFilter(FilterMode.Original) }, label = { Text("Original") })
-            FilterChip(selected = filterMode == FilterMode.Grises, onClick = { onFilter(FilterMode.Grises) }, label = { Text("Grises") })
-            FilterChip(selected = filterMode == FilterMode.BlancoNegro, onClick = { onFilter(FilterMode.BlancoNegro) }, label = { Text("B/N") })
-            FilterChip(selected = filterMode == FilterMode.Contraste, onClick = { onFilter(FilterMode.Contraste) }, label = { Text("Contraste") })
+    }
+
+    fun applyAdjustmentsToCurrentPage() {
+        if (brightness == 0 && contrast == 0 && saturation == 0) return
+        if (pages.isEmpty()) return
+        val idx = selectedPage.coerceIn(0, pages.size - 1)
+        val file = pages[idx]
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val bmp = BitmapFactory.decodeFile(file.absolutePath) ?: return@launch
+                val adjusted = ImageFilters.adjust(bmp, brightness, contrast, saturation)
+                bmp.recycle()
+                val out = File(file.parentFile, file.name)
+                FileOutputStream(out).use { adjusted.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                adjusted.recycle()
+                withContext(Dispatchers.Main) {
+                    brightness = 0; contrast = 0; saturation = 0
+                }
+            } catch (e: Exception) {}
         }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onAutoCrop, enabled = !isProcessing, modifier = Modifier.weight(1f)) { Text("Recorte automático") }
-            OutlinedButton(onClick = onOcr, enabled = !isProcessing, modifier = Modifier.weight(1f)) { Text("Extraer texto") }
+    }
+
+    if (showEraser && pages.isNotEmpty()) {
+        val idx = selectedPage.coerceIn(0, pages.size - 1)
+        val file = pages[idx]
+        val initialBmp = remember(file.absolutePath + file.lastModified()) {
+            decodeScaled(file, 1600)
         }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onAddPhoto, modifier = Modifier.weight(1f)) { Text("Agregar foto") }
-            OutlinedButton(onClick = onImport, modifier = Modifier.weight(1f)) { Text("Importar") }
+        EraserScreen(
+            initialBitmap = initialBmp,
+            eraserColor = android.graphics.Color.WHITE,
+            eraserSize = 100f,
+            undoStack = undoStack,
+            redoStack = redoStack,
+            onColorChange = {},
+            onSizeChange = {},
+            onDone = { resultBitmap ->
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val out = File(file.parentFile, file.name)
+                        FileOutputStream(out).use { resultBitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                        withContext(Dispatchers.Main) {
+                            showEraser = false
+                            Toast.makeText(context, "Borrador aplicado", Toast.LENGTH_SHORT).show()
+                        }
+                    } catch (e: Exception) {
+                        withContext(Dispatchers.Main) {
+                            showEraser = false
+                        }
+                    }
+                }
+            },
+            onCancel = { showEraser = false }
+        )
+        return
+    }
+
+    Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        // Filter tabs like reference: Original | Foto | Doc | Claro | Color/BN
+        Row(
+            modifier = Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Black).padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            listOf(
+                FilterMode.Original to "Original",
+                FilterMode.Foto to "Foto",
+                FilterMode.Doc to "Doc",
+                FilterMode.Claro to "Claro"
+            ).forEach { (mode, label) ->
+                val selected = filterMode == mode
+                Column(
+                    modifier = Modifier
+                        .background(
+                            if (selected) androidx.compose.ui.graphics.Color(0xFF00ABA9) else androidx.compose.ui.graphics.Color.Transparent,
+                            androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
+                        )
+                        .clickable { onFilter(mode) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(label, color = androidx.compose.ui.graphics.Color.White, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+            val isColorSelected = filterMode == FilterMode.Color || filterMode == FilterMode.BlancoNegro
+            Column(
+                modifier = Modifier
+                    .background(
+                        if (isColorSelected) androidx.compose.ui.graphics.Color(0xFF00ABA9) else androidx.compose.ui.graphics.Color.Transparent,
+                        androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
+                    )
+                    .clickable { onFilter(if (filterMode == FilterMode.BlancoNegro) FilterMode.Color else FilterMode.BlancoNegro) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    if (filterMode == FilterMode.BlancoNegro) "B/N" else "Color",
+                    color = androidx.compose.ui.graphics.Color.White,
+                    fontWeight = if (isColorSelected) FontWeight.Bold else FontWeight.Normal
+                )
+            }
         }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onInsertBlank, modifier = Modifier.weight(1f)) { Text("Página en blanco") }
-            OutlinedButton(onClick = onRemoveLast, modifier = Modifier.weight(1f)) { Text("Quitar última") }
+
+        // Large preview
+        Box(
+            modifier = Modifier.weight(1f).fillMaxWidth().background(androidx.compose.ui.graphics.Color.LightGray),
+            contentAlignment = Alignment.Center
+        ) {
+            if (pages.isEmpty()) {
+                Text("Sin páginas. Agrega una foto o importa imágenes.")
+            } else {
+                val idx = selectedPage.coerceIn(0, pages.size - 1)
+                val file = pages[idx]
+                val bmp = remember(file.absolutePath + file.lastModified() + filterMode + brightness + contrast + saturation) {
+                    val decoded = decodeScaled(file, 1200)
+                    if (decoded != null && (brightness != 0 || contrast != 0 || saturation != 0)) {
+                        val adj = ImageFilters.adjust(decoded, brightness, contrast, saturation)
+                        decoded.recycle()
+                        adj
+                    } else {
+                        decoded
+                    }
+                }
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = "Vista previa",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit
+                    )
+                } else {
+                    Text("Página ${idx + 1}")
+                }
+            }
         }
-        Spacer(Modifier.height(12.dp))
+
+        // Thumbnails
+        if (pages.isNotEmpty()) {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                itemsIndexed(pages) { index, file ->
+                    Box(
+                        modifier = Modifier
+                            .clickable { selectedPage = index }
+                            .then(
+                                if (index == selectedPage) Modifier.background(
+                                    androidx.compose.ui.graphics.Color(0xFF00ABA9),
+                                    androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                                ).padding(2.dp) else Modifier
+                            )
+                    ) {
+                        PageThumb(file = file, index = index + 1)
+                    }
+                }
+            }
+        }
+
+        // Secondary actions
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(onClick = onOcr, enabled = !isProcessing) { Text("Extraer texto") }
+            OutlinedButton(onClick = onAddPhoto) { Text("Agregar foto") }
+            OutlinedButton(onClick = onImport) { Text("Importar") }
+            OutlinedButton(onClick = onInsertBlank) { Text("Página en blanco") }
+            OutlinedButton(onClick = onRemoveLast) { Text("Quitar última") }
+            OutlinedButton(onClick = onAutoCrop, enabled = !isProcessing) { Text("Recorte automático") }
+            OutlinedButton(onClick = onBack) { Text("Descartar") }
+        }
+
         if (isProcessing) {
-            Text("Procesando...", style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(8.dp))
+            Text("Procesando...", modifier = Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodyMedium)
         }
-        Button(onClick = onSave, enabled = !isProcessing && pages.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
-            Text("Guardar documento")
+
+        // Adjustments panel
+        if (showAdjust) {
+            Column(
+                modifier = Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.DarkGray).padding(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Brillo", color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.width(80.dp))
+                    Slider(
+                        value = brightness.toFloat(),
+                        onValueChange = { brightness = it.toInt() },
+                        valueRange = -100f..100f,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("$brightness", color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.width(36.dp))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Contraste", color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.width(80.dp))
+                    Slider(
+                        value = contrast.toFloat(),
+                        onValueChange = { contrast = it.toInt() },
+                        valueRange = -100f..100f,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("$contrast", color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.width(36.dp))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Saturación", color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.width(80.dp))
+                    Slider(
+                        value = saturation.toFloat(),
+                        onValueChange = { saturation = it.toInt() },
+                        valueRange = -100f..100f,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("$saturation", color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.width(36.dp))
+                }
+                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "Restablecer",
+                        color = androidx.compose.ui.graphics.Color.White,
+                        modifier = Modifier.clickable {
+                            brightness = 0; contrast = 0; saturation = 0
+                        }.padding(8.dp)
+                    )
+                }
+            }
         }
-        Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Descartar") }
+
+        // Bottom toolbar like reference
+        Row(
+            modifier = Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Black).padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = {
+                if (pages.isNotEmpty()) onAdjustEdges(selectedPage.coerceIn(0, pages.size - 1))
+            }) {
+                Icon(Icons.Default.Crop, contentDescription = "Ajustar borde", tint = androidx.compose.ui.graphics.Color.White)
+            }
+            IconButton(onClick = { rotateCurrentPage(-90f) }) {
+                Icon(Icons.Default.Refresh, contentDescription = "Girar izquierda", tint = androidx.compose.ui.graphics.Color.White)
+            }
+            IconButton(onClick = { rotateCurrentPage(90f) }) {
+                Icon(Icons.Default.Refresh, contentDescription = "Girar derecha", tint = androidx.compose.ui.graphics.Color.White)
+            }
+            IconButton(onClick = { showEraser = true }) {
+                Icon(Icons.Default.Delete, contentDescription = "Borrador", tint = androidx.compose.ui.graphics.Color.White)
+            }
+            IconButton(onClick = { showAdjust = !showAdjust }) {
+                Icon(
+                    Icons.Default.Tune,
+                    contentDescription = "Ajustes",
+                    tint = if (showAdjust) androidx.compose.ui.graphics.Color(0xFF00ABA9) else androidx.compose.ui.graphics.Color.White
+                )
+            }
+            IconButton(onClick = {
+                applyAdjustmentsToCurrentPage()
+                onSave()
+            }, enabled = !isProcessing && pages.isNotEmpty()) {
+                Icon(Icons.Default.Check, contentDescription = "Guardar", tint = androidx.compose.ui.graphics.Color.White)
+            }
+        }
     }
 }
 
