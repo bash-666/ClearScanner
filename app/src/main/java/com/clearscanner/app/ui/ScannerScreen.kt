@@ -3607,7 +3607,7 @@ private fun EtiquetaScreen(
                                 leadingIcon = { Icon(Icons.Default.CameraAlt, contentDescription = null) },
                                 onClick = {
                                     showPlusMenu = false
-                                    scanSignature.launch()
+                                    scanSignature.launch(null)
                                 }
                             )
                             DropdownMenuItem(
