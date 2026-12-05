@@ -2724,6 +2724,8 @@ private fun EtiquetaScreen(
     val penStrokes = remember { mutableStateListOf<PenStroke>() }
     var currentPenPoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
 
+    var imageSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
+
     // Commit pen strokes onto a bitmap copy (only on save, never during drawing)
     fun commitPenStrokes(base: Bitmap): Bitmap {
         if (penStrokes.isEmpty() && currentPenPoints.size < 2) return base
@@ -2753,7 +2755,6 @@ private fun EtiquetaScreen(
         }
         return out
     }
-    var imageSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
     val undoStack = remember { mutableListOf<Bitmap>() }
 
     androidx.compose.runtime.LaunchedEffect(signatureFile) {
