@@ -2,7 +2,7 @@ package com.clearscanner.app.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
+import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -402,7 +402,15 @@ private fun EraserScreen(
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
-                                .background(Color(c), CircleShape)
+                                .background(
+                                    Color(
+                                        android.graphics.Color.red(c) / 255f,
+                                        android.graphics.Color.green(c) / 255f,
+                                        android.graphics.Color.blue(c) / 255f,
+                                        android.graphics.Color.alpha(c) / 255f
+                                    ),
+                                    CircleShape
+                                )
                                 .clickable {
                                     currentColor = c
                                     onColorChange(c)
@@ -435,12 +443,12 @@ private fun EraserScreen(
                                 detectDragGestures(
                                     onDragStart = { pushUndo() },
                                     onDrag = { change, _ ->
-                                        if (imageSize.width <= 0 || imageSize.height <= 0) return@detectDragGestures
+                                        if (imageSize.width > 0 && imageSize.height > 0) {
                                         // Map touch to bitmap coordinates (Fit: image centered, letterboxed)
                                         // Simplified: assume full-size mapping
                                         val x = (change.position.x / imageSize.width * bmp.width).toInt().coerceIn(0, bmp.width - 1)
                                         val y = (change.position.y / imageSize.height * bmp.height).toInt().coerceIn(0, bmp.height - 1)
-                                        val canvas = Canvas(bmp)
+                                        val canvas = AndroidCanvas(bmp)
                                         val paint = Paint().apply {
                                             color = currentColor
                                             style = Paint.Style.FILL
@@ -448,6 +456,7 @@ private fun EraserScreen(
                                         }
                                         val radius = currentSize / 2f * (bmp.width / imageSize.width)
                                         canvas.drawCircle(x.toFloat(), y.toFloat(), radius, paint)
+                                        }
                                     }
                                 )
                             }

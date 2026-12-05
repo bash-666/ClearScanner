@@ -101,7 +101,7 @@ fun EdgeAdjustScreen(
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val pts = corners.map {
-                    Point(it.x * bmp.width, it.y * bmp.height)
+                    Point(it.x.toDouble() * bmp.width, it.y.toDouble() * bmp.height)
                 }.toTypedArray()
                 val warped = PerspectiveCropper.warp(bmp, pts)
                 val out = File(context.cacheDir, "cropped_${System.currentTimeMillis()}.jpg")
@@ -180,7 +180,7 @@ fun EdgeAdjustScreen(
                             .pointerInput(corners, boxSize) {
                                 detectDragGestures(
                                     onDragStart = { offset ->
-                                        if (boxSize.width <= 0 || boxSize.height <= 0) return@detectDragGestures
+                                        if (boxSize.width > 0 && boxSize.height > 0) {
                                         val normalized = Offset(offset.x / boxSize.width, offset.y / boxSize.height)
                                         var closest = -1
                                         var minDist = Float.MAX_VALUE
@@ -209,9 +209,10 @@ fun EdgeAdjustScreen(
                                         if (draggingIndex == -1 && minDist < 0.08f) {
                                             draggingIndex = closest
                                         }
+                                        }
                                     },
                                     onDrag = { change, _ ->
-                                        if (boxSize.width <= 0 || boxSize.height <= 0) return@detectDragGestures
+                                        if (boxSize.width > 0 && boxSize.height > 0) {
                                         val normalized = Offset(
                                             (change.position.x / boxSize.width).coerceIn(0f, 1f),
                                             (change.position.y / boxSize.height).coerceIn(0f, 1f)
@@ -231,19 +232,21 @@ fun EdgeAdjustScreen(
                                                     else -> Pair(3, 0)
                                                 }
                                                 val newCorners = corners.toMutableList()
-                                                // Move both corners by delta from midpoint
                                                 val oldMid = (newCorners[pair.first] + newCorners[pair.second]) / 2f
                                                 val delta = normalized - oldMid
-                                                newCorners[pair.first] = (newCorners[pair.first] + delta).copy(
-                                                    x = (newCorners[pair.first].x + delta.x).coerceIn(0f, 1f),
-                                                    y = (newCorners[pair.first].y + delta.y).coerceIn(0f, 1f)
+                                                val a = newCorners[pair.first]
+                                                val b = newCorners[pair.second]
+                                                newCorners[pair.first] = Offset(
+                                                    (a.x + delta.x).coerceIn(0f, 1f),
+                                                    (a.y + delta.y).coerceIn(0f, 1f)
                                                 )
-                                                newCorners[pair.second] = (newCorners[pair.second] + delta).copy(
-                                                    x = (newCorners[pair.second].x + delta.x).coerceIn(0f, 1f),
-                                                    y = (newCorners[pair.second].y + delta.y).coerceIn(0f, 1f)
+                                                newCorners[pair.second] = Offset(
+                                                    (b.x + delta.x).coerceIn(0f, 1f),
+                                                    (b.y + delta.y).coerceIn(0f, 1f)
                                                 )
                                                 corners = newCorners
                                             }
+                                        }
                                         }
                                     },
                                     onDragEnd = { draggingIndex = -1 },
