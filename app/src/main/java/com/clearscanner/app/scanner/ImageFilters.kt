@@ -131,4 +131,4 @@ object ImageFilters {
         canvas.drawBitmap(src, 0f, 0f, paint)
         return out
     }
-
+}
