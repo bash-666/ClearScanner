@@ -954,7 +954,6 @@ fun ScannerApp() {
                         "Papelera" to { screen = Screen.Trash },
                         "Tutorial" to { screen = Screen.Tutorial },
                         "¡Me encanta esta app!" to { Toast.makeText(context, "¡Gracias!", Toast.LENGTH_SHORT).show() },
-                        "Versión Pro" to { Toast.makeText(context, "Próximamente", Toast.LENGTH_SHORT).show() },
                         "Contacto" to { Toast.makeText(context, "Próximamente", Toast.LENGTH_SHORT).show() },
                         "Acerca de" to { screen = Screen.About }
                     )
