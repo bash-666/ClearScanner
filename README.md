@@ -1,16 +1,14 @@
 # ClearScanner
 
-Escáner de documentos para Android, libre de anuncios. Toma fotos o importa imágenes y las guarda como PDF.
+Escáner de documentos para Android, libre de anuncios.
 
-## v1.1.0
-- Interfaz "Mis documentos" como la app de referencia: lista con miniatura, tamaño, páginas y fecha; vista cuadrícula/lista; búsqueda; ordenar; seleccionar y eliminar múltiples
-- Importar PDF (renderiza páginas), importar imágenes, nueva carpeta, insertar página en blanco
-- Edición: filtros (Original, Grises, Blanco y negro, Contraste), recorte automático de bordes con OpenCV, OCR con ML Kit (extraer texto y compartir)
-- Captura con CameraX, generar PDF A4 y compartir
-- Sin anuncios
+## v1.2.0
+- Cámara copiada de la app de referencia: barra superior (bloqueo vertical, enfoque, captura automática, linterna, ajustes), nivel de burbuja, guía de documento, slider de zoom, modos Sencillo/Lotes/Carné/Pasaporte, botón de disparo grande, diálogo de Resolución
+- Menú de 3 puntos del documento actualizado: Vista previa de PDF, Compartir, Enviar correo, Imprimir, Guardar en el álbum, Guardar en almacenamiento, Cambiar nombre, Mover, Eliminar
+- v1.1.0: Mis documentos (lista/cuadrícula, buscar, ordenar, seleccionar), importar PDF/imágenes, nueva carpeta, página en blanco, filtros, recorte OpenCV, OCR ML Kit
 
 ## Compilar
-GitHub Actions compila el APK release. El workflow debe estar en `.github/workflows/build.yml` (subirlo desde la web de GitHub).
+GitHub Actions compila el APK release. Workflow en `.github/workflows/build.yml`.
 
 ## Licencia
 GPL-3.0

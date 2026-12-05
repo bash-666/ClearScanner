@@ -1,12 +1,24 @@
 package com.clearscanner.app.ui
 
+import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.print.PrintAttributes
+import android.print.PrintManager
+import android.provider.MediaStore
 import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -15,9 +27,12 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,16 +56,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -66,6 +85,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -78,7 +98,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -508,13 +531,240 @@ fun ScannerApp() {
         refresh()
     }
 
+    var renameTarget by remember { mutableStateOf<ScanDocument?>(null) }
+    var moveTarget by remember { mutableStateOf<ScanDocument?>(null) }
+
+    fun previewPdf(doc: ScanDocument) {
+        val pdf = doc.pdfFile ?: return
+        try {
+            val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", pdf)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/pdf")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "Vista previa de PDF"))
+        } catch (e: Exception) {
+            Toast.makeText(context, "No se pudo abrir el PDF: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun sendEmail(doc: ScanDocument) {
+        val pdf = doc.pdfFile ?: return
+        try {
+            val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", pdf)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "message/rfc822"
+                putExtra(Intent.EXTRA_SUBJECT, doc.name)
+                putExtra(Intent.EXTRA_TEXT, "Te comparto el documento ${doc.name}")
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "Enviar correo"))
+        } catch (e: Exception) {
+            Toast.makeText(context, "No se pudo enviar: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun printPdf(doc: ScanDocument) {
+        val pdf = doc.pdfFile ?: return
+        try {
+            val printManager = context.getSystemService(Context.PRINT_SERVICE) as PrintManager
+            val jobName = doc.name
+            val printAdapter = object : android.print.PrintDocumentAdapter() {
+                override fun onLayout(oldAttrs: PrintAttributes?, newAttrs: PrintAttributes?, cancellationSignal: android.os.CancellationSignal?, callback: LayoutResultCallback?, extras: android.os.Bundle?) {
+                    if (cancellationSignal?.isCanceled == true) {
+                        callback?.onLayoutCancelled()
+                        return
+                    }
+                    val info = android.print.PrintDocumentInfo.Builder(jobName).setContentType(android.print.PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).build()
+                    callback?.onLayoutFinished(info, true)
+                }
+                override fun onWrite(pages: Array<out android.print.PageRange>?, destination: android.os.ParcelFileDescriptor?, cancellationSignal: android.os.CancellationSignal?, callback: WriteResultCallback?) {
+                    try {
+                        pdf.inputStream().use { input ->
+                            android.os.ParcelFileDescriptor.AutoCloseOutputStream(destination).use { output ->
+                                input.copyTo(output)
+                            }
+                        }
+                        callback?.onWriteFinished(arrayOf(android.print.PageRange.ALL_PAGES))
+                    } catch (e: Exception) {
+                        callback?.onWriteFailed(e.message)
+                    }
+                }
+            }
+            printManager.print(jobName, printAdapter, PrintAttributes.Builder().build())
+        } catch (e: Exception) {
+            Toast.makeText(context, "No se pudo imprimir: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun saveToAlbum(doc: ScanDocument) {
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val pageFiles = doc.dir.listFiles { f -> f.name.startsWith("page_") && f.name.endsWith(".jpg") }
+                    ?.sortedBy { it.name } ?: emptyList()
+                val source = pageFiles.firstOrNull() ?: doc.thumbFile
+                if (source == null) throw Exception("Sin imágenes")
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "${doc.name}.jpg")
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/ClearScanner")
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: throw Exception("No se pudo crear imagen")
+                resolver.openOutputStream(uri)?.use { out ->
+                    source.inputStream().use { it.copyTo(out) }
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    values.clear()
+                    values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                }
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, "Guardado en el álbum", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, "Error al guardar en álbum: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    fun saveToStorage(doc: ScanDocument) {
+        val pdf = doc.pdfFile ?: return
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, "${doc.name}.pdf")
+                    put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ClearScanner")
+                        put(MediaStore.Downloads.IS_PENDING, 1)
+                    }
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw Exception("No se pudo crear archivo")
+                resolver.openOutputStream(uri)?.use { out ->
+                    pdf.inputStream().use { it.copyTo(out) }
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    values.clear()
+                    values.put(MediaStore.Downloads.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                }
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, "Guardado en almacenamiento", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, "Error al guardar: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    fun renameDocument(doc: ScanDocument, newName: String) {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return
+        try {
+            val dest = File(doc.dir.parentFile, clean)
+            if (dest.exists()) {
+                Toast.makeText(context, "Ya existe un documento con ese nombre", Toast.LENGTH_SHORT).show()
+                return
+            }
+            if (doc.dir.renameTo(dest)) {
+                refresh()
+                Toast.makeText(context, "Nombre cambiado", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "No se pudo renombrar", Toast.LENGTH_SHORT).show()
+            }
+        } catch (e: Exception) {
+            Toast.makeText(context, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun moveDocument(doc: ScanDocument, destFolder: File) {
+        try {
+            val dest = File(destFolder, doc.dir.name)
+            if (dest.exists()) {
+                Toast.makeText(context, "Ya existe en esa carpeta", Toast.LENGTH_SHORT).show()
+                return
+            }
+            if (doc.dir.renameTo(dest)) {
+                refresh()
+                Toast.makeText(context, "Movido", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "No se pudo mover", Toast.LENGTH_SHORT).show()
+            }
+        } catch (e: Exception) {
+            Toast.makeText(context, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    if (renameTarget != null) {
+        var newName by remember { mutableStateOf(renameTarget!!.name) }
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Cambiar nombre") },
+            text = {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    label = { Text("Nombre") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    renameDocument(renameTarget!!, newName)
+                    renameTarget = null
+                }) { Text("Guardar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    if (moveTarget != null) {
+        val root = rootDir()
+        val folders = remember {
+            root.listFiles { f -> f.isDirectory }?.filter { it.absolutePath != moveTarget!!.dir.absolutePath } ?: emptyList()
+        }
+        AlertDialog(
+            onDismissRequest = { moveTarget = null },
+            title = { Text("Mover a carpeta") },
+            text = {
+                Column {
+                    if (folders.isEmpty()) {
+                        Text("No hay carpetas. Crea una con Nueva carpeta.")
+                    } else {
+                        folders.forEach { folder ->
+                            TextButton(onClick = {
+                                moveDocument(moveTarget!!, folder)
+                                moveTarget = null
+                            }) { Text(folder.name) }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { moveTarget = null }) { Text("Cerrar") } }
+        )
+    }
+
     if (showSortDialog) {
         AlertDialog(
             onDismissRequest = { showSortDialog = false },
             title = { Text("Ordenar por") },
             text = {
                 Column {
-                    SortMode.values().forEach { mode ->
+                    SortMode.entries.forEach { mode ->
                         val label = when (mode) {
                             SortMode.FechaDesc -> "Fecha (más reciente)"
                             SortMode.FechaAsc -> "Fecha (más antigua)"
@@ -532,8 +782,8 @@ fun ScannerApp() {
         )
     }
 
+    var folderName by remember { mutableStateOf("") }
     if (showNewFolderDialog) {
-        var folderName by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showNewFolderDialog = false },
             title = { Text("Nueva carpeta") },
@@ -553,11 +803,12 @@ fun ScannerApp() {
                         refresh()
                         Toast.makeText(context, "Carpeta creada: $name", Toast.LENGTH_SHORT).show()
                     }
+                    folderName = ""
                     showNewFolderDialog = false
                 }) { Text("Crear") }
             },
             dismissButton = {
-                TextButton(onClick = { showNewFolderDialog = false }) { Text("Cancelar") }
+                TextButton(onClick = { folderName = ""; showNewFolderDialog = false }) { Text("Cancelar") }
             }
         )
     }
@@ -758,6 +1009,13 @@ fun ScannerApp() {
                 onShare = { doc -> doc.pdfFile?.let { sharePdf(it) } },
                 onDelete = { doc -> deleteDocuments(listOf(doc)) },
                 onOcr = { doc -> runOcrForDocument(doc) },
+                onPreview = { doc -> previewPdf(doc) },
+                onEmail = { doc -> sendEmail(doc) },
+                onPrint = { doc -> printPdf(doc) },
+                onSaveAlbum = { doc -> saveToAlbum(doc) },
+                onSaveStorage = { doc -> saveToStorage(doc) },
+                onRename = { doc -> renameTarget = doc },
+                onMove = { doc -> moveTarget = doc },
                 onToggleSelect = { doc ->
                     val key = doc.dir.absolutePath + "|" + doc.name
                     if (selected.contains(key)) selected.remove(key) else selected.add(key)
@@ -831,6 +1089,13 @@ private fun HomeContent(
     onShare: (ScanDocument) -> Unit,
     onDelete: (ScanDocument) -> Unit,
     onOcr: (ScanDocument) -> Unit,
+    onPreview: (ScanDocument) -> Unit,
+    onEmail: (ScanDocument) -> Unit,
+    onPrint: (ScanDocument) -> Unit,
+    onSaveAlbum: (ScanDocument) -> Unit,
+    onSaveStorage: (ScanDocument) -> Unit,
+    onRename: (ScanDocument) -> Unit,
+    onMove: (ScanDocument) -> Unit,
     onToggleSelect: (ScanDocument) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -883,11 +1148,18 @@ private fun HomeContent(
                         onClick = {
                             if (selectionMode) onToggleSelect(doc)
                             else if (doc.isFolder) onOpenFolder(doc)
-                            else onShare(doc)
+                            else onPreview(doc)
                         },
                         onShare = { onShare(doc) },
                         onDelete = { onDelete(doc) },
                         onOcr = { onOcr(doc) },
+                        onPreview = { onPreview(doc) },
+                        onEmail = { onEmail(doc) },
+                        onPrint = { onPrint(doc) },
+                        onSaveAlbum = { onSaveAlbum(doc) },
+                        onSaveStorage = { onSaveStorage(doc) },
+                        onRename = { onRename(doc) },
+                        onMove = { onMove(doc) },
                         onToggleSelect = { onToggleSelect(doc) }
                     )
                 }
@@ -966,6 +1238,13 @@ private fun ListDocRow(
     onShare: () -> Unit,
     onDelete: () -> Unit,
     onOcr: () -> Unit,
+    onPreview: () -> Unit,
+    onEmail: () -> Unit,
+    onPrint: () -> Unit,
+    onSaveAlbum: () -> Unit,
+    onSaveStorage: () -> Unit,
+    onRename: () -> Unit,
+    onMove: () -> Unit,
     onToggleSelect: () -> Unit
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -1028,10 +1307,17 @@ private fun ListDocRow(
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     if (doc.isFolder) {
                         DropdownMenuItem(text = { Text("Abrir") }, onClick = { menuOpen = false; onClick() })
+                        DropdownMenuItem(text = { Text("Cambiar nombre") }, onClick = { menuOpen = false; onRename() })
                         DropdownMenuItem(text = { Text("Eliminar") }, onClick = { menuOpen = false; onDelete() })
                     } else {
-                        DropdownMenuItem(text = { Text("Compartir PDF") }, onClick = { menuOpen = false; onShare() })
-                        DropdownMenuItem(text = { Text("Extraer texto (OCR)") }, onClick = { menuOpen = false; onOcr() })
+                        DropdownMenuItem(text = { Text("Vista previa de PDF") }, onClick = { menuOpen = false; onPreview() })
+                        DropdownMenuItem(text = { Text("Compartir") }, onClick = { menuOpen = false; onShare() })
+                        DropdownMenuItem(text = { Text("Enviar correo") }, onClick = { menuOpen = false; onEmail() })
+                        DropdownMenuItem(text = { Text("Imprimir") }, onClick = { menuOpen = false; onPrint() })
+                        DropdownMenuItem(text = { Text("Guardar en el álbum") }, onClick = { menuOpen = false; onSaveAlbum() })
+                        DropdownMenuItem(text = { Text("Guardar en almacenamiento") }, onClick = { menuOpen = false; onSaveStorage() })
+                        DropdownMenuItem(text = { Text("Cambiar nombre") }, onClick = { menuOpen = false; onRename() })
+                        DropdownMenuItem(text = { Text("Mover") }, onClick = { menuOpen = false; onMove() })
                         DropdownMenuItem(text = { Text("Eliminar") }, onClick = { menuOpen = false; onDelete() })
                     }
                 }
@@ -1040,6 +1326,7 @@ private fun ListDocRow(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditScreen(
     padding: PaddingValues,
@@ -1135,6 +1422,7 @@ private fun PageThumb(file: File, index: Int) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CameraScreen(
     padding: PaddingValues,
@@ -1145,71 +1433,287 @@ private fun CameraScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val previewView = remember { PreviewView(context) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
-    var flashOn by remember { mutableStateOf(false) }
+    var cameraControl by remember { mutableStateOf<androidx.camera.core.CameraControl?>(null) }
+    var torchOn by remember { mutableStateOf(false) }
+    var autoCapture by remember { mutableStateOf(false) }
+    var orientationLocked by remember { mutableStateOf(false) }
+    var captureMode by remember { mutableStateOf("Sencillo") }
+    var zoomRatio by remember { mutableStateOf(1f) }
+    var maxZoom by remember { mutableStateOf(4f) }
+    var showSettings by remember { mutableStateOf(false) }
+    var selectedResolution by remember { mutableStateOf("3264x2448") }
+    var batchCount by remember { mutableStateOf(0) }
+    var tiltX by remember { mutableStateOf(0f) }
+    var tiltY by remember { mutableStateOf(0f) }
 
-    LaunchedEffect(Unit) {
-        val provider = ProcessCameraProvider.getInstance(context).get()
-        val preview = Preview.Builder().build().also {
-            it.setSurfaceProvider(previewView.surfaceProvider)
-        }
-        val capture = ImageCapture.Builder()
-            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-            .build()
-        imageCapture = capture
-        try {
-            provider.unbindAll()
-            provider.bindToLifecycle(
-                lifecycleOwner,
-                CameraSelector.DEFAULT_BACK_CAMERA,
-                preview,
-                capture
-            )
-        } catch (e: Exception) {
-            Toast.makeText(context, "No se pudo abrir la cámara: ${e.message}", Toast.LENGTH_LONG).show()
+    val resolutions = listOf(
+        "3840x2160 (16:9, 7.9MP)",
+        "3264x2448 (4:3, 7.6MP)",
+        "2560x1920 (4:3, 4.7MP)",
+        "1920x1080 (16:9, 2.0MP)",
+        "1800x1080 (5:3, 1.9MP)",
+        "1600x1200 (4:3, 1.8MP)",
+        "1520x720 (19:9, 1.0MP)",
+        "1440x1080 (4:3, 1.5MP)",
+        "1440x720 (2:1, 1.0MP)",
+        "1280x720 (16:9, 0.9MP)",
+        "1080x720 (3:2, 0.7MP)",
+        "960x720 (4:3, 0.7MP)"
+    )
+
+    fun parseResolution(s: String): android.util.Size {
+        val part = s.substringBefore(" ").trim()
+        val (w, h) = part.split("x")
+        return android.util.Size(w.toInt(), h.toInt())
+    }
+
+    fun bindCamera() {
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                val provider = ProcessCameraProvider.getInstance(context).get()
+                val preview = Preview.Builder().build().also {
+                    it.setSurfaceProvider(previewView.surfaceProvider)
+                }
+                val size = parseResolution(selectedResolution)
+                val resolutionSelector = androidx.camera.core.resolutionselector.ResolutionSelector.Builder()
+                    .setResolutionStrategy(
+                        androidx.camera.core.resolutionselector.ResolutionStrategy(
+                            size,
+                            androidx.camera.core.resolutionselector.ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                        )
+                    )
+                    .build()
+                val capture = ImageCapture.Builder()
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                    .setResolutionSelector(resolutionSelector)
+                    .build()
+                imageCapture = capture
+                provider.unbindAll()
+                val camera = provider.bindToLifecycle(
+                    lifecycleOwner,
+                    CameraSelector.DEFAULT_BACK_CAMERA,
+                    preview,
+                    capture
+                )
+                cameraControl = camera.cameraControl
+                maxZoom = camera.cameraInfo.zoomState.value?.maxZoomRatio ?: 4f
+            } catch (e: Exception) {
+                Toast.makeText(context, "No se pudo abrir la cámara: ${e.message}", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+    LaunchedEffect(selectedResolution) { bindCamera() }
+
+    LaunchedEffect(Unit) {
+        val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent?) {
+                event?.let {
+                    tiltX = (it.values[0] / 9.8f).coerceIn(-1f, 1f)
+                    tiltY = (it.values[1] / 9.8f).coerceIn(-1f, 1f)
+                }
+            }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+        sensorManager.registerListener(listener, accelerometer, SensorManager.SENSOR_DELAY_UI)
+    }
+
+    fun takePicture() {
+        val capture = imageCapture ?: return
+        val dir = File(context.cacheDir, "pages").apply { mkdirs() }
+        val file = File(dir, "page_${System.currentTimeMillis()}.jpg")
+        val options = ImageCapture.OutputFileOptions.Builder(file).build()
+        capture.takePicture(
+            options,
+            androidx.core.content.ContextCompat.getMainExecutor(context),
+            object : ImageCapture.OnImageSavedCallback {
+                override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                    if (captureMode == "Lotes") {
+                        batchCount++
+                        Toast.makeText(context, "Página $batchCount capturada", Toast.LENGTH_SHORT).show()
+                    } else {
+                        onCaptured(file)
+                    }
+                }
+                override fun onError(exception: ImageCaptureException) {
+                    Toast.makeText(context, "Error al capturar: ${exception.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+        )
+    }
+
+    LaunchedEffect(autoCapture) {
+        if (autoCapture) {
+            Toast.makeText(context, "Captura automática Activado", Toast.LENGTH_SHORT).show()
+            while (autoCapture) {
+                kotlinx.coroutines.delay(2500)
+                if (autoCapture) takePicture()
+            }
+        }
+    }
+
+    if (showSettings) {
+        AlertDialog(
+            onDismissRequest = { showSettings = false },
+            title = { Text("Resolución") },
+            text = {
+                Column(modifier = Modifier.height(400.dp)) {
+                    resolutions.forEach { res ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                selectedResolution = res
+                                showSettings = false
+                            }.padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            androidx.compose.material3.RadioButton(
+                                selected = selectedResolution == res,
+                                onClick = {
+                                    selectedResolution = res
+                                    showSettings = false
+                                }
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(res)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Cancelar") } }
+        )
+    }
+
+    Box(modifier = Modifier.fillMaxSize().padding(padding).background(ComposeColor.Black)) {
         AndroidView(
             factory = { previewView },
-            modifier = Modifier.weight(1f).fillMaxWidth()
+            modifier = Modifier.fillMaxSize()
         )
+        Canvas(modifier = Modifier.size(96.dp).padding(12.dp).align(Alignment.TopStart)) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val r = size.width / 2f
+            drawCircle(color = ComposeColor.White, radius = r, center = Offset(cx, cy), style = Stroke(width = 2f))
+            drawLine(color = ComposeColor.White, start = Offset(cx - r, cy), end = Offset(cx + r, cy), strokeWidth = 1.5f)
+            drawLine(color = ComposeColor.White, start = Offset(cx, cy - r), end = Offset(cx, cy + r), strokeWidth = 1.5f)
+            drawCircle(color = ComposeColor.White, radius = r * 0.25f, center = Offset(cx, cy), style = Stroke(width = 1.5f))
+            val bx = cx + tiltX * r * 0.7f
+            val by = cy + tiltY * r * 0.7f
+            drawCircle(color = ComposeColor.White, radius = 8f, center = Offset(bx, by))
+        }
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width * 0.85f
+            val h = when (captureMode) {
+                "Carné de identidad" -> w * 0.63f
+                "Pasaporte" -> w * 0.71f
+                else -> size.height * 0.55f
+            }
+            val left = (size.width - w) / 2f
+            val top = (size.height - h) / 2f - 40.dp.toPx()
+            drawRect(
+                color = ComposeColor.White,
+                topLeft = Offset(left, top),
+                size = androidx.compose.ui.geometry.Size(w, h),
+                style = Stroke(width = 3f)
+            )
+        }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth().background(ComposeColor.Black.copy(alpha = 0.7f)).padding(horizontal = 8.dp, vertical = 8.dp).align(Alignment.TopCenter),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedButton(onClick = onBack) { Text("Cancelar") }
-            Button(onClick = {
-                val capture = imageCapture ?: return@Button
-                val dir = File(context.cacheDir, "pages").apply { mkdirs() }
-                val file = File(dir, "page_${System.currentTimeMillis()}.jpg")
-                val options = ImageCapture.OutputFileOptions.Builder(file).build()
-                capture.takePicture(
-                    options,
-                    androidx.core.content.ContextCompat.getMainExecutor(context),
-                    object : ImageCapture.OnImageSavedCallback {
-                        override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                            onCaptured(file)
-                        }
-                        override fun onError(exception: ImageCaptureException) {
-                            Toast.makeText(
-                                context,
-                                "Error al capturar: ${exception.message}",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                )
+            IconButton(onClick = {
+                orientationLocked = !orientationLocked
+                val activity = context as? ComponentActivity
+                activity?.requestedOrientation = if (orientationLocked) {
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                } else {
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
+                if (orientationLocked) {
+                    Toast.makeText(context, "Modo vertical activado", Toast.LENGTH_SHORT).show()
+                }
             }) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Capturar")
+                Icon(Icons.Default.ScreenRotation, contentDescription = "Bloqueo de orientación", tint = if (orientationLocked) ComposeColor(0xFF00ABA9) else ComposeColor.White)
             }
-            OutlinedButton(onClick = {
-                flashOn = !flashOn
-                imageCapture?.flashMode = if (flashOn) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
-            }) { Text(if (flashOn) "Flash ON" else "Flash OFF") }
+            IconButton(onClick = {
+                Toast.makeText(context, "Enfoque automático", Toast.LENGTH_SHORT).show()
+            }) {
+                Icon(Icons.Default.CenterFocusStrong, contentDescription = "Enfoque", tint = ComposeColor.White)
+            }
+            IconButton(onClick = {
+                autoCapture = !autoCapture
+                if (!autoCapture) {
+                    Toast.makeText(context, "Captura automática Desactivado", Toast.LENGTH_SHORT).show()
+                }
+            }) {
+                Icon(Icons.Default.CameraAlt, contentDescription = "Captura automática", tint = if (autoCapture) ComposeColor(0xFF00ABA9) else ComposeColor.White)
+            }
+            IconButton(onClick = {
+                torchOn = !torchOn
+                cameraControl?.enableTorch(torchOn)
+            }) {
+                Icon(Icons.Default.FlashlightOn, contentDescription = "Linterna", tint = if (torchOn) ComposeColor(0xFF00ABA9) else ComposeColor.White)
+            }
+            IconButton(onClick = { showSettings = true }) {
+                Icon(Icons.Default.Settings, contentDescription = "Ajustes", tint = ComposeColor.White)
+            }
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().background(ComposeColor.Black.copy(alpha = 0.85f)).align(Alignment.BottomCenter).padding(bottom = 16.dp)
+        ) {
+            Slider(
+                value = zoomRatio,
+                onValueChange = {
+                    zoomRatio = it
+                    cameraControl?.setZoomRatio(it)
+                },
+                valueRange = 1f..maxZoom,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)
+            )
+            val modes = listOf("Sencillo", "Lotes", "Carné de identidad", "Pasaporte")
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                modes.forEach { mode ->
+                    val selectedMode = captureMode == mode
+                    TextButton(
+                        onClick = { captureMode = mode },
+                        modifier = Modifier.background(
+                            if (selectedMode) ComposeColor.Gray else ComposeColor.Transparent,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                        )
+                    ) {
+                        Text(mode, color = ComposeColor.White)
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onBack) {
+                    Text("Cancelar", color = ComposeColor.White)
+                }
+                if (captureMode == "Lotes" && batchCount > 0) {
+                    TextButton(onClick = {
+                        Toast.makeText(context, "Lotes: $batchCount páginas capturadas", Toast.LENGTH_SHORT).show()
+                        onBack()
+                    }) {
+                        Text("Listo ($batchCount)", color = ComposeColor.White)
+                    }
+                }
+                Box(
+                    modifier = Modifier.size(72.dp).background(ComposeColor.White, shape = androidx.compose.foundation.shape.CircleShape).clickable { takePicture() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(modifier = Modifier.size(60.dp).background(ComposeColor.LightGray, shape = androidx.compose.foundation.shape.CircleShape))
+                }
+                Spacer(Modifier.width(48.dp))
+            }
         }
     }
 }
