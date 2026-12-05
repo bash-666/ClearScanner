@@ -24,6 +24,11 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("custom_camera", true)
         set(value) = prefs.edit { putBoolean("custom_camera", value) }
 
+    // Resolución de captura seleccionada con la tuerca (ej. "3264x2448")
+    var captureResolution: String
+        get() = prefs.getString("capture_resolution", "3264x2448") ?: "3264x2448"
+        set(value) = prefs.edit { putString("capture_resolution", value) }
+
     // Motor de cámara: CameraX / Camera1
     var cameraEngine: String
         get() = prefs.getString("camera_engine", "CameraX") ?: "CameraX"

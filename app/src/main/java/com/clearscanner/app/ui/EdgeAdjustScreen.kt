@@ -103,6 +103,7 @@ fun EdgeAdjustScreen(
         }
     }
     var boxSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
+    var rotationDeg by remember { mutableStateOf(0f) }
     var draggingIndex by remember { mutableStateOf(-1) }
     var isProcessing by remember { mutableStateOf(false) }
 
@@ -117,6 +118,7 @@ fun EdgeAdjustScreen(
 
     fun rotateBitmap(degrees: Float) {
         val bmp = bitmap ?: return
+        rotationDeg = (rotationDeg + degrees) % 360f
         val rotated = PerspectiveCropper.rotate(bmp, degrees)
         bitmap = rotated
         resetCorners()
@@ -128,10 +130,15 @@ fun EdgeAdjustScreen(
         isProcessing = true
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                // Warp the full-resolution image (the 900px preview loses quality)
+                val full = BitmapFactory.decodeFile(imageFile.absolutePath) ?: bmp
+                val rotatedFull = if (rotationDeg != 0f) PerspectiveCropper.rotate(full, rotationDeg) else full
+                if (rotatedFull !== full) full.recycle()
                 val pts = corners.map {
-                    Point(it.x.toDouble() * bmp.width, it.y.toDouble() * bmp.height)
+                    Point(it.x.toDouble() * rotatedFull.width, it.y.toDouble() * rotatedFull.height)
                 }.toTypedArray()
-                val warped = PerspectiveCropper.warp(bmp, pts)
+                val warped = PerspectiveCropper.warp(rotatedFull, pts)
+                rotatedFull.recycle()
                 val out = File(context.cacheDir, "cropped_${System.currentTimeMillis()}.jpg")
                 FileOutputStream(out).use { warped.compress(Bitmap.CompressFormat.JPEG, 92, it) }
                 warped.recycle()
@@ -219,6 +226,24 @@ fun EdgeAdjustScreen(
                         .fillMaxSize()
                         .onSizeChanged { boxSize = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) }
                 ) {
+                    // The image is shown with ContentScale.Fit, so it is letterboxed
+                    // inside the box. Corners must be mapped through the displayed
+                    // image rect, NOT the whole box (that cropped top/bottom).
+                    val dispScale = if (boxSize.width > 0) {
+                        minOf(boxSize.width / bmp.width, boxSize.height / bmp.height)
+                    } else 1f
+                    val dispW = bmp.width * dispScale
+                    val dispH = bmp.height * dispScale
+                    val dispOffX = (boxSize.width - dispW) / 2f
+                    val dispOffY = (boxSize.height - dispH) / 2f
+                    fun toNormalized(screen: Offset): Offset = Offset(
+                        ((screen.x - dispOffX) / dispW).coerceIn(0f, 1f),
+                        ((screen.y - dispOffY) / dispH).coerceIn(0f, 1f)
+                    )
+                    fun toScreen(norm: Offset): Offset = Offset(
+                        dispOffX + norm.x * dispW,
+                        dispOffY + norm.y * dispH
+                    )
                     Image(
                         bitmap = bmp.asImageBitmap(),
                         contentDescription = "Imagen a recortar",
@@ -232,7 +257,7 @@ fun EdgeAdjustScreen(
                                 detectDragGestures(
                                     onDragStart = { offset ->
                                         if (boxSize.width > 0 && boxSize.height > 0) {
-                                        val normalized = Offset(offset.x / boxSize.width, offset.y / boxSize.height)
+                                        val normalized = toNormalized(offset)
                                         var closest = -1
                                         var minDist = Float.MAX_VALUE
                                         corners.forEachIndexed { i, c ->
@@ -264,10 +289,7 @@ fun EdgeAdjustScreen(
                                     },
                                     onDrag = { change, _ ->
                                         if (boxSize.width > 0 && boxSize.height > 0) {
-                                        val normalized = Offset(
-                                            (change.position.x / boxSize.width).coerceIn(0f, 1f),
-                                            (change.position.y / boxSize.height).coerceIn(0f, 1f)
-                                        )
+                                        val normalized = toNormalized(change.position)
                                         when {
                                             draggingIndex in 0..3 -> {
                                                 val newCorners = corners.toMutableList()
@@ -306,7 +328,7 @@ fun EdgeAdjustScreen(
                             }
                     ) {
                         if (boxSize.width > 0 && boxSize.height > 0) {
-                            val pts = corners.map { Offset(it.x * size.width, it.y * size.height) }
+                            val pts = corners.map { toScreen(it) }
                             // Polygon lines
                             for (i in pts.indices) {
                                 val a = pts[i]

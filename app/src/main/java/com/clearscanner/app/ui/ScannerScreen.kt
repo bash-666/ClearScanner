@@ -29,6 +29,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -2020,7 +2021,10 @@ private fun CameraScreen(
     var zoomRatio by remember { mutableStateOf(1f) }
     var maxZoom by remember { mutableStateOf(4f) }
     var showSettings by remember { mutableStateOf(false) }
-    var selectedResolution by remember { mutableStateOf("3264x2448") }
+    val camSettings = remember { com.clearscanner.app.settings.AppSettings(context) }
+    var selectedResolution by remember { mutableStateOf(camSettings.captureResolution) }
+    var focusPoint by remember { mutableStateOf<Offset?>(null) }
+    var focusRingVisible by remember { mutableStateOf(false) }
     var batchCount by remember { mutableStateOf(0) }
     var tiltX by remember { mutableStateOf(0f) }
     var tiltY by remember { mutableStateOf(0f) }
@@ -2064,7 +2068,7 @@ private fun CameraScreen(
                     )
                     .build()
                 val capture = ImageCapture.Builder()
-                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                     .setResolutionSelector(resolutionSelector)
                     .build()
                 imageCapture = capture
@@ -2077,13 +2081,23 @@ private fun CameraScreen(
                 )
                 cameraControl = camera.cameraControl
                 maxZoom = camera.cameraInfo.zoomState.value?.maxZoomRatio ?: 4f
+                // Enfoque continuo: medir y enfocar al centro al abrir la cámara
+                try {
+                    val factory = previewView.meteringPointFactory
+                    val point = factory.createPoint(0.5f, 0.5f)
+                    val action = androidx.camera.core.FocusMeteringAction.Builder(point).build()
+                    camera.cameraControl.startFocusAndMetering(action)
+                } catch (_: Exception) { }
             } catch (e: Exception) {
                 Toast.makeText(context, "No se pudo abrir la cámara: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }
     }
 
-    LaunchedEffect(selectedResolution) { bindCamera() }
+    LaunchedEffect(selectedResolution) {
+        camSettings.captureResolution = selectedResolution
+        bindCamera()
+    }
 
     LaunchedEffect(Unit) {
         val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -2110,6 +2124,19 @@ private fun CameraScreen(
             androidx.core.content.ContextCompat.getMainExecutor(context),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                    // Aplicar la calidad de imagen de Configuración (Baja/Media/Alta)
+                    val quality = when (camSettings.imageQuality) {
+                        "Baja" -> 70
+                        "Alta" -> 95
+                        else -> 85
+                    }
+                    try {
+                        val bmp = BitmapFactory.decodeFile(file.absolutePath)
+                        if (bmp != null) {
+                            FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.JPEG, quality, it) }
+                            bmp.recycle()
+                        }
+                    } catch (_: Exception) { }
                     if (captureMode == "Lotes") {
                         batchCount++
                         Toast.makeText(context, "Página $batchCount capturada", Toast.LENGTH_SHORT).show()
@@ -2168,8 +2195,38 @@ private fun CameraScreen(
     Box(modifier = Modifier.fillMaxSize().padding(padding).background(ComposeColor.Black)) {
         AndroidView(
             factory = { previewView },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+                detectTapGestures { tap ->
+                    focusPoint = tap
+                    focusRingVisible = true
+                    try {
+                        val factory = previewView.meteringPointFactory
+                        val point = factory.createPoint(tap.x, tap.y)
+                        val action = androidx.camera.core.FocusMeteringAction.Builder(point)
+                            .setAutoCancelDuration(3, java.util.concurrent.TimeUnit.SECONDS)
+                            .build()
+                        cameraControl?.startFocusAndMetering(action)
+                    } catch (_: Exception) { }
+                    CoroutineScope(Dispatchers.Main).launch {
+                        kotlinx.coroutines.delay(1200)
+                        focusRingVisible = false
+                    }
+                }
+            }
         )
+        // Focus ring where the user tapped
+        if (focusRingVisible && focusPoint != null) {
+            val fp = focusPoint!!
+            Canvas(modifier = Modifier.size(90.dp).align(Alignment.TopStart).offset {
+                androidx.compose.ui.unit.IntOffset(
+                    (fp.x.toInt() - 45.dp.roundToPx()).coerceAtLeast(0),
+                    (fp.y.toInt() - 45.dp.roundToPx()).coerceAtLeast(0)
+                )
+            }) {
+                drawCircle(color = ComposeColor(0xFF00ABA9), radius = size.minDimension / 2f - 4f, center = center, style = Stroke(width = 4f))
+                drawCircle(color = ComposeColor.White, radius = 8f, center = center)
+            }
+        }
         if (showLevel) {
             Canvas(modifier = Modifier.size(88.dp).padding(12.dp).align(Alignment.TopStart)) {
                 val cx = size.width / 2f
@@ -2221,7 +2278,13 @@ private fun CameraScreen(
                 Icon(Icons.Default.ScreenRotation, contentDescription = "Bloqueo de orientación", tint = if (orientationLocked) ComposeColor(0xFF00ABA9) else ComposeColor.White)
             }
             IconButton(onClick = {
-                Toast.makeText(context, "Enfoque automático", Toast.LENGTH_SHORT).show()
+                try {
+                    val factory = previewView.meteringPointFactory
+                    val point = factory.createPoint(0.5f, 0.5f)
+                    val action = androidx.camera.core.FocusMeteringAction.Builder(point).build()
+                    cameraControl?.startFocusAndMetering(action)
+                    Toast.makeText(context, "Enfocando…", Toast.LENGTH_SHORT).show()
+                } catch (_: Exception) { }
             }) {
                 Icon(Icons.Default.CenterFocusStrong, contentDescription = "Enfoque", tint = ComposeColor.White)
             }

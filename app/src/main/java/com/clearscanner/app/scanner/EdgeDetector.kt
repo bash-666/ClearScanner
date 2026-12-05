@@ -84,6 +84,30 @@ object EdgeDetector {
                 approx.release()
                 return null
             }
+            // Sanity checks: the quad must cover a real page, not a small patch
+            // of the background (that is what cropped the top/bottom before).
+            val imgArea = src.width.toDouble() * src.height.toDouble()
+            val quadArea = Imgproc.contourArea(MatOfPoint(*points))
+            if (quadArea < imgArea * 0.20) {
+                mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
+                approx.release()
+                return null
+            }
+            val xs = points.map { it.x }
+            val ys = points.map { it.y }
+            val quadW = (xs.maxOrNull() ?: 0.0) - (xs.minOrNull() ?: 0.0)
+            val quadH = (ys.maxOrNull() ?: 0.0) - (ys.minOrNull() ?: 0.0)
+            if (quadW <= 0 || quadH <= 0) {
+                mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
+                approx.release()
+                return null
+            }
+            val aspect = quadW / quadH
+            if (aspect < 0.3 || aspect > 3.0) {
+                mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
+                approx.release()
+                return null
+            }
             val ordered = orderPoints(points)
             mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
             approx.release()
