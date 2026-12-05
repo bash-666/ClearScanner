@@ -949,7 +949,7 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 1.9.2",
+                        "Versión 1.9.3",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
@@ -1286,7 +1286,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "1.9.2", onBack = { screen = Screen.Home })
+                AboutScreen(version = "1.9.3", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument
@@ -1520,7 +1520,7 @@ private fun GridDocCard(
                             bitmap = bmp.asImageBitmap(),
                             contentDescription = doc.name,
                             modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
+                            contentScale = ContentScale.Fit
                         )
                     } else {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1596,7 +1596,7 @@ private fun ListDocRow(
                         bitmap = bmp.asImageBitmap(),
                         contentDescription = doc.name,
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
+                        contentScale = ContentScale.Fit
                     )
                 } else {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1880,8 +1880,8 @@ private fun EditScreen(
 
         // Secondary actions
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             OutlinedButton(onClick = onOcr, enabled = !isProcessing) { Text("Extraer texto") }
             OutlinedButton(onClick = onAddPhoto) { Text("Agregar foto") }
@@ -1985,14 +1985,14 @@ private fun PageThumb(file: File, index: Int) {
     val bmp = remember(file.absolutePath + file.lastModified()) {
         decodeScaled(file, 300)
     }
-    Card(modifier = Modifier.size(width = 96.dp, height = 128.dp)) {
+    Card(modifier = Modifier.size(width = 64.dp, height = 86.dp)) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (bmp != null) {
                 Image(
                     bitmap = bmp.asImageBitmap(),
                     contentDescription = "Página $index",
                     modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
+                    contentScale = ContentScale.Fit
                 )
             } else {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -2556,7 +2556,7 @@ private fun DocumentDetailScreen(
                                 bitmap = bmp.asImageBitmap(),
                                 contentDescription = "Página ${index + 1}",
                                 modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
+                                contentScale = ContentScale.Fit
                             )
                         } else {
                             Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {

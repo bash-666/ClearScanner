@@ -71,20 +71,23 @@ object ImageFilters {
     }
 
     fun docFilter(src: Bitmap): Bitmap {
-        // Doc: fondos prácticamente blancos, letras y trazos muy legibles
+        // Doc: estira los niveles [40..220] -> [0..255]. El papel queda
+        // prácticamente blanco y las letras bien negras, sin quemar los
+        // tonos medios ni los colores (el 1.7/+35 anterior volvía blanca
+        // hasta la portada de un libro).
         val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val paint = Paint()
         val cm = ColorMatrix(
             floatArrayOf(
-                1.7f, 0f, 0f, 0f, 35f,
-                0f, 1.7f, 0f, 0f, 35f,
-                0f, 0f, 1.7f, 0f, 35f,
+                1.42f, 0f, 0f, 0f, -57f,
+                0f, 1.42f, 0f, 0f, -57f,
+                0f, 0f, 1.42f, 0f, -57f,
                 0f, 0f, 0f, 1f, 0f
             )
         )
         val sat = ColorMatrix()
-        sat.setSaturation(0.7f)
+        sat.setSaturation(0.85f)
         cm.postConcat(sat)
         paint.colorFilter = ColorMatrixColorFilter(cm)
         canvas.drawBitmap(src, 0f, 0f, paint)
@@ -92,20 +95,20 @@ object ImageFilters {
     }
 
     fun magicFilter(src: Bitmap): Bitmap {
-        // Claro: igual que Doc pero en mayor medida (fondo aún más blanco)
+        // Claro: igual que Doc pero en mayor medida (niveles [60..200]).
         val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val paint = Paint()
         val cm = ColorMatrix(
             floatArrayOf(
-                1.5f, 0f, 0f, 0f, 55f,
-                0f, 1.5f, 0f, 0f, 55f,
-                0f, 0f, 1.5f, 0f, 55f,
+                1.82f, 0f, 0f, 0f, -109f,
+                0f, 1.82f, 0f, 0f, -109f,
+                0f, 0f, 1.82f, 0f, -109f,
                 0f, 0f, 0f, 1f, 0f
             )
         )
         val sat = ColorMatrix()
-        sat.setSaturation(0.55f)
+        sat.setSaturation(0.7f)
         cm.postConcat(sat)
         paint.colorFilter = ColorMatrixColorFilter(cm)
         canvas.drawBitmap(src, 0f, 0f, paint)

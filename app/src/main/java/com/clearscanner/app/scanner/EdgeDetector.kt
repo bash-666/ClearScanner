@@ -8,6 +8,7 @@ import org.opencv.core.Mat
 import org.opencv.core.MatOfPoint
 import org.opencv.core.MatOfPoint2f
 import org.opencv.core.Point
+import org.opencv.core.Rect
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 
@@ -47,12 +48,66 @@ object EdgeDetector {
     }
 
     fun detectCorners(src: Bitmap): Array<Point>? {
+        // 1) Color-aware edges at full preview size
         for ((low, high) in listOf(Pair(75.0, 200.0), Pair(50.0, 150.0), Pair(30.0, 100.0))) {
-            val found = detectCornersWithThreshold(src, low, high)
+            val found = detectCornersColorEdges(src, low, high)
             if (found != null) return found
         }
-        // Last resort: adaptive threshold (works on low-contrast pages)
-        return detectCornersAdaptive(src)
+        // 2) Same, on a smaller image: the patterned background blurs out
+        // and the page border dominates
+        val small = Bitmap.createScaledBitmap(src, 600, (600.0 * src.height / src.width).toInt().coerceAtLeast(1), true)
+        try {
+            for ((low, high) in listOf(Pair(50.0, 150.0), Pair(30.0, 100.0))) {
+                val found = detectCornersColorEdges(small, low, high)
+                if (found != null) {
+                    val sx = src.width.toDouble() / small.width
+                    val sy = src.height.toDouble() / small.height
+                    return found.map { Point(it.x * sx, it.y * sy) }.toTypedArray()
+                }
+            }
+        } finally {
+            small.recycle()
+        }
+        // 3) Adaptive threshold fallback
+        val adaptive = detectCornersAdaptive(src)
+        if (adaptive != null) return adaptive
+        // 4) Last resort: bounding box of the biggest contour (better than
+        // the default inset frame, it at least hugs the book/page)
+        return largestContourRect(src)
+    }
+
+    // Grayscale Canny misses page borders where the colors differ but the
+    // brightness is similar (blue cover on pink fabric, pink band on pink
+    // fabric). Running Canny on every color channel and OR-ing the edge
+    // maps catches those borders.
+    private fun detectCornersColorEdges(src: Bitmap, low: Double, high: Double): Array<Point>? {
+        return try {
+            val mat = Mat()
+            Utils.bitmapToMat(src, mat)
+            val channels = mutableListOf<Mat>()
+            Core.split(mat, channels)
+            val edges = Mat.zeros(mat.rows(), mat.cols(), CvType.CV_8UC1)
+            for (ch in channels) {
+                val blur = Mat()
+                Imgproc.GaussianBlur(ch, blur, Size(5.0, 5.0), 0.0)
+                val chEdges = Mat()
+                Imgproc.Canny(blur, chEdges, low, high)
+                Core.bitwise_or(edges, chEdges, edges)
+                blur.release(); chEdges.release(); ch.release()
+            }
+            val kernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(5.0, 5.0))
+            Imgproc.morphologyEx(edges, edges, Imgproc.MORPH_CLOSE, kernel)
+            kernel.release()
+            val contours = mutableListOf<MatOfPoint>()
+            val hierarchy = Mat()
+            Imgproc.findContours(edges, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
+            val imgArea = src.width.toDouble() * src.height.toDouble()
+            val result = findBestQuad(contours, imgArea)
+            mat.release(); edges.release(); hierarchy.release()
+            result
+        } catch (e: Throwable) {
+            null
+        }
     }
 
     private fun detectCornersAdaptive(src: Bitmap): Array<Point>? {
@@ -76,10 +131,42 @@ object EdgeDetector {
         }
     }
 
+    private fun largestContourRect(src: Bitmap): Array<Point>? {
+        return try {
+            val mat = Mat()
+            Utils.bitmapToMat(src, mat)
+            val gray = Mat()
+            Imgproc.cvtColor(mat, gray, Imgproc.COLOR_RGBA2GRAY)
+            val blur = Mat()
+            Imgproc.GaussianBlur(gray, blur, Size(5.0, 5.0), 0.0)
+            val edges = Mat()
+            Imgproc.Canny(blur, edges, 50.0, 150.0)
+            val contours = mutableListOf<MatOfPoint>()
+            val hierarchy = Mat()
+            Imgproc.findContours(edges, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
+            val largest = contours.maxByOrNull { Imgproc.contourArea(it) }
+            val result = if (largest != null && Imgproc.contourArea(largest) > src.width * src.height * 0.10) {
+                val r: Rect = Imgproc.boundingRect(largest)
+                val ix = (r.width * 0.01).toInt()
+                val iy = (r.height * 0.01).toInt()
+                arrayOf(
+                    Point((r.x + ix).toDouble(), (r.y + iy).toDouble()),
+                    Point((r.x + r.width - ix).toDouble(), (r.y + iy).toDouble()),
+                    Point((r.x + r.width - ix).toDouble(), (r.y + r.height - iy).toDouble()),
+                    Point((r.x + ix).toDouble(), (r.y + r.height - iy).toDouble())
+                )
+            } else {
+                null
+            }
+            mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
+            result
+        } catch (e: Throwable) {
+            null
+        }
+    }
+
     // Try EVERY contour (biggest first), several approximation epsilons,
-    // and keep the first quad that looks like a page. The old code only
-    // tried the single largest contour, so an open book / patterned
-    // background always failed and the frame stayed at its default.
+    // and keep the first quad that looks like a page.
     private fun findBestQuad(contours: List<MatOfPoint>, imgArea: Double): Array<Point>? {
         val sorted = contours.sortedByDescending { Imgproc.contourArea(it) }
         for (contour in sorted) {
@@ -105,32 +192,6 @@ object EdgeDetector {
             }
         }
         return null
-    }
-
-    private fun detectCornersWithThreshold(src: Bitmap, low: Double, high: Double): Array<Point>? {
-        return try {
-            val mat = Mat()
-            Utils.bitmapToMat(src, mat)
-            val gray = Mat()
-            Imgproc.cvtColor(mat, gray, Imgproc.COLOR_RGBA2GRAY)
-            val blur = Mat()
-            Imgproc.GaussianBlur(gray, blur, Size(5.0, 5.0), 0.0)
-            val edges = Mat()
-            Imgproc.Canny(blur, edges, low, high)
-            // Close small gaps in the page border so the contour is complete
-            val kernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(5.0, 5.0))
-            Imgproc.morphologyEx(edges, edges, Imgproc.MORPH_CLOSE, kernel)
-            kernel.release()
-            val contours = mutableListOf<MatOfPoint>()
-            val hierarchy = Mat()
-            Imgproc.findContours(edges, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
-            val imgArea = src.width.toDouble() * src.height.toDouble()
-            val result = findBestQuad(contours, imgArea)
-            mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
-            result
-        } catch (e: Throwable) {
-            null
-        }
     }
 
     private fun orderPoints(pts: Array<Point>): Array<Point> {

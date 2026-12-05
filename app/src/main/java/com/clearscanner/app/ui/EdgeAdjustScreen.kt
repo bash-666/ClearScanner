@@ -95,6 +95,11 @@ fun EdgeAdjustScreen(
                             }
                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                                 corners = normalized
+                                android.widget.Toast.makeText(context, "Borde detectado", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                android.widget.Toast.makeText(context, "No se detectó el borde, ajústalo a mano", android.widget.Toast.LENGTH_SHORT).show()
                             }
                         }
                     } catch (e: Exception) {}
@@ -186,10 +191,13 @@ fun EdgeAdjustScreen(
                                             (it.y / bmp.height).toFloat().coerceIn(0f, 1f)
                                         )
                                     }
-                                    withContext(Dispatchers.Main) { corners = normalized }
+                                    withContext(Dispatchers.Main) {
+                                        corners = normalized
+                                        android.widget.Toast.makeText(context, "Borde detectado", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
                                 } else {
                                     withContext(Dispatchers.Main) {
-                                        android.widget.Toast.makeText(context, "No se detectó el borde", android.widget.Toast.LENGTH_SHORT).show()
+                                        android.widget.Toast.makeText(context, "No se detectó el borde, ajústalo a mano", android.widget.Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             } catch (e: Exception) {}
