@@ -290,7 +290,7 @@ fun ScannerApp() {
         return File(rootDir().parentFile, "papelera").apply { mkdirs() }
     }
 
-    private fun moveToTrash(source: File, dest: File): Boolean {
+    fun moveToTrash(source: File, dest: File): Boolean {
         if (dest.exists()) dest.deleteRecursively()
         if (source.renameTo(dest)) return true
         // Fallback when rename is not possible: copy + delete
