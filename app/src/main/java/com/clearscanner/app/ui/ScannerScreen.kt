@@ -142,7 +142,7 @@ private enum class Screen { Home, Camera, EdgeAdjust, Edit, DocumentDetail, PdfV
 private enum class FilterMode { Original, Grises, BlancoNegro, Contraste, Foto, Doc, Claro, Color }
 private enum class SortMode { FechaDesc, FechaAsc, Nombre, Tamano }
 
-private data class ScanDocument(
+data class ScanDocument(
     val dir: File,
     val name: String,
     val pdfFile: File?,

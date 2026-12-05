@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -64,6 +65,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.clearscanner.app.scanner.PdfGenerator
+import com.clearscanner.app.scanner.PdfPageSize
 import com.clearscanner.app.scanner.WatermarkHelper
 import java.io.File
 import java.io.FileOutputStream
@@ -143,7 +145,7 @@ fun PdfPreviewScreen(
     }
 
     fun regeneratePdfWithSettings(
-        newPageSize: PdfGenerator.PdfPageSize,
+        newPageSize: PdfPageSize,
         newOrientation: PdfGenerator.Orientation,
         newScale: PdfGenerator.ScaleMode
     ) {
@@ -725,11 +727,11 @@ private fun WatermarkEditorPanel(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PdfSettingsScreen(
-    pageSize: PdfGenerator.PdfPageSize,
+    pageSize: PdfPageSize,
     orientation: PdfGenerator.Orientation,
     scaleMode: PdfGenerator.ScaleMode,
     onBack: () -> Unit,
-    onApply: (PdfGenerator.PdfPageSize, PdfGenerator.Orientation, PdfGenerator.ScaleMode) -> Unit
+    onApply: (PdfPageSize, PdfGenerator.Orientation, PdfGenerator.ScaleMode) -> Unit
 ) {
     var selectedSize by remember { mutableStateOf(pageSize) }
     var selectedOrientation by remember { mutableStateOf(orientation) }
