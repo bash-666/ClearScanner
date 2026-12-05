@@ -67,8 +67,47 @@ object EdgeDetector {
             mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
             warped.release(); transform.release(); srcPts.release(); dst.release(); approx.release()
             result
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             src
+        }
+    }
+
+    fun detectCorners(src: Bitmap): Array<Point>? {
+        return try {
+            val mat = Mat()
+            Utils.bitmapToMat(src, mat)
+            val gray = Mat()
+            Imgproc.cvtColor(mat, gray, Imgproc.COLOR_RGBA2GRAY)
+            val blur = Mat()
+            Imgproc.GaussianBlur(gray, blur, Size(5.0, 5.0), 0.0)
+            val edges = Mat()
+            Imgproc.Canny(blur, edges, 75.0, 200.0)
+            val contours = mutableListOf<MatOfPoint>()
+            val hierarchy = Mat()
+            Imgproc.findContours(edges, contours, hierarchy, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
+            if (contours.isEmpty()) {
+                mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
+                return null
+            }
+            val largest = contours.maxByOrNull { Imgproc.contourArea(it) } ?: run {
+                mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
+                return null
+            }
+            val peri = Imgproc.arcLength(MatOfPoint2f(*largest.toArray()), true)
+            val approx = MatOfPoint2f()
+            Imgproc.approxPolyDP(MatOfPoint2f(*largest.toArray()), approx, 0.02 * peri, true)
+            val points = approx.toArray()
+            if (points.size != 4) {
+                mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
+                approx.release()
+                return null
+            }
+            val ordered = orderPoints(points)
+            mat.release(); gray.release(); blur.release(); edges.release(); hierarchy.release()
+            approx.release()
+            ordered
+        } catch (e: Throwable) {
+            null
         }
     }
 

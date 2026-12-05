@@ -59,9 +59,7 @@ fun EdgeAdjustScreen(
 ) {
     val context = LocalContext.current
     var bitmap by remember(imageFile.absolutePath) {
-        mutableStateOf(
-            BitmapFactory.decodeFile(imageFile.absolutePath)
-        )
+        mutableStateOf(decodeScaledForEdit(imageFile))
     }
     // Corners in normalized 0..1 coordinates: TL, TR, BR, BL
     var corners by remember {
@@ -73,6 +71,32 @@ fun EdgeAdjustScreen(
                 Offset(0.08f, 0.92f)
             )
         )
+    }
+    var autoDetected by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(bitmap) {
+        if (!autoDetected) {
+            autoDetected = true
+            val bmp = bitmap
+            if (bmp != null) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    try {
+                        val detected = com.clearscanner.app.scanner.EdgeDetector.detectCorners(bmp)
+                        if (detected != null && detected.size == 4) {
+                            val normalized = detected.map {
+                                Offset(
+                                    (it.x / bmp.width).toFloat().coerceIn(0f, 1f),
+                                    (it.y / bmp.height).toFloat().coerceIn(0f, 1f)
+                                )
+                            }
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                                corners = normalized
+                            }
+                        }
+                    } catch (e: Exception) {}
+                }
+            }
+        }
     }
     var boxSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
     var draggingIndex by remember { mutableStateOf(-1) }
@@ -287,5 +311,19 @@ fun EdgeAdjustScreen(
                 }
             }
         }
+    }
+}
+
+private fun decodeScaledForEdit(file: java.io.File): Bitmap? {
+    return try {
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, opts)
+        if (opts.outWidth <= 0) return null
+        var sample = 1
+        while (maxOf(opts.outWidth, opts.outHeight) / sample > 1200) sample *= 2
+        val o2 = BitmapFactory.Options().apply { inSampleSize = sample }
+        BitmapFactory.decodeFile(file.absolutePath, o2)
+    } catch (e: Exception) {
+        null
     }
 }

@@ -2,11 +2,13 @@
 
 Escáner de documentos para Android, libre de anuncios.
 
-## v1.4.0
-- Solo 2 pantallas tras captura: Ajuste del borde + Editar fusionado
-- Editar fusionado estilo referencia: pestañas Original/Foto/Doc/Claro/Color/BN, vista grande, miniaturas, barra inferior (recortar, girar, borrador, ajustes, guardar), panel de brillo/contraste/saturación y borrador
-- Corregido título "Mis documentos" que aparecía en pantallas de edición
-- v1.3.0: flujo post-captura inicial (reemplazado por v1.4.0)
+## v1.5.0
+- Cámara sin título "Mis documentos", botón para activar/desactivar nivel y nivel mejorado
+- Ajuste del borde con detección automática de esquinas (OpenCV) y decodificación escalada para evitar trabas
+- Tocar documento en inicio abre detalle con cuadrícula de páginas, menú superior (Seleccionar, Ordenar, Importar PDF/imágenes, Página en blanco, Cambiar nombre, Ajustes del PDF) y barra inferior (Importar, Escanear, Compartir, Más: correo/imprimir/guardar)
+- Visor de página con crop/editar, Nota/OCR/Compartir/Más y navegación 1/1
+- Pantalla Etiqueta con lápiz/borrador, colores y menú de firma/imagen/texto
+- v1.4.0: 2 pantallas tras captura fusionadas
 - v1.2.0: cámara estilo referencia y menú de documento completo
 - v1.1.0: Mis documentos, importar PDF/imágenes, filtros, recorte OpenCV, OCR ML Kit
 

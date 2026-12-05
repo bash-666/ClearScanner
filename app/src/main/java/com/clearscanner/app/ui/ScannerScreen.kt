@@ -30,10 +30,12 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -50,6 +52,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -62,6 +65,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Folder
@@ -73,6 +80,7 @@ import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -127,7 +135,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Screen { Home, Camera, EdgeAdjust, Edit }
+private enum class Screen { Home, Camera, EdgeAdjust, Edit, DocumentDetail, PdfViewer, Etiqueta }
 private enum class FilterMode { Original, Grises, BlancoNegro, Contraste, Foto, Doc, Claro, Color }
 private enum class SortMode { FechaDesc, FechaAsc, Nombre, Tamano }
 
@@ -149,6 +157,10 @@ fun ScannerApp() {
     var screen by remember { mutableStateOf(Screen.Home) }
     var pendingCaptureFile by remember { mutableStateOf<File?>(null) }
     var edgeAdjustPageIndex by remember { mutableStateOf<Int?>(null) }
+    var selectedDocument by remember { mutableStateOf<ScanDocument?>(null) }
+    var viewerDoc by remember { mutableStateOf<ScanDocument?>(null) }
+    var viewerPageIndex by remember { mutableStateOf(0) }
+    var etiquetaPageFile by remember { mutableStateOf<File?>(null) }
     val pages = remember { mutableStateListOf<File>() }
     val documents = remember { mutableStateListOf<ScanDocument>() }
     var currentFolder by remember { mutableStateOf<File?>(null) }
@@ -716,6 +728,26 @@ fun ScannerApp() {
         }
     }
 
+    fun insertBlankPageIntoDocument(doc: ScanDocument) {
+        try {
+            val existing = doc.dir.listFiles { f -> f.name.startsWith("page_") && f.name.endsWith(".jpg") }?.size ?: 0
+            val blank = Bitmap.createBitmap(1240, 1754, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(blank)
+            canvas.drawColor(android.graphics.Color.WHITE)
+            val out = File(doc.dir, "page_${existing + 1}.jpg")
+            FileOutputStream(out).use { blank.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+            blank.recycle()
+            // Regenerate PDF
+            val pagesNow = doc.dir.listFiles { f -> f.name.startsWith("page_") && f.name.endsWith(".jpg") }
+                ?.sortedBy { it.name } ?: emptyList()
+            val pdfFile = File(doc.dir, "output.pdf")
+            PdfGenerator.createPdf(pagesNow, pdfFile)
+            Toast.makeText(context, "Página en blanco insertada", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(context, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     if (renameTarget != null) {
         var newName by remember { mutableStateOf(renameTarget!!.name) }
         AlertDialog(
@@ -847,7 +879,7 @@ fun ScannerApp() {
 
     Scaffold(
         topBar = {
-            if (screen == Screen.Home || screen == Screen.Camera) {
+            if (screen == Screen.Home) {
             TopAppBar(
                 title = {
                     if (searchActive) {
@@ -1020,7 +1052,7 @@ fun ScannerApp() {
                 onShare = { doc -> doc.pdfFile?.let { sharePdf(it) } },
                 onDelete = { doc -> deleteDocuments(listOf(doc)) },
                 onOcr = { doc -> runOcrForDocument(doc) },
-                onPreview = { doc -> previewPdf(doc) },
+                onPreview = { doc -> selectedDocument = doc; screen = Screen.DocumentDetail },
                 onEmail = { doc -> sendEmail(doc) },
                 onPrint = { doc -> printPdf(doc) },
                 onSaveAlbum = { doc -> saveToAlbum(doc) },
@@ -1092,6 +1124,78 @@ fun ScannerApp() {
                 onOcr = { runOcrForPages() },
                 onSave = { saveDocument() }
             )
+            Screen.DocumentDetail -> {
+                val doc = selectedDocument
+                if (doc == null) {
+                    LaunchedEffect(Unit) { screen = Screen.Home }
+                } else {
+                    DocumentDetailScreen(
+                        doc = doc,
+                        onBack = { screen = Screen.Home },
+                        onPreviewPdf = { previewPdf(doc) },
+                        onShare = { doc.pdfFile?.let { sharePdf(it) } },
+                        onEmail = { sendEmail(doc) },
+                        onPrint = { printPdf(doc) },
+                        onSaveAlbum = { saveToAlbum(doc) },
+                        onSaveStorage = { saveToStorage(doc) },
+                        onRename = { renameTarget = doc },
+                        onImportPdf = { importPdfLauncher.launch(arrayOf("application/pdf")) },
+                        onImportImages = { importImagesLauncher.launch(arrayOf("image/*")) },
+                        onInsertBlank = {
+                            insertBlankPageIntoDocument(doc)
+                            refresh()
+                        },
+                        onOpenPage = { index ->
+                            viewerDoc = doc
+                            viewerPageIndex = index
+                            screen = Screen.PdfViewer
+                        },
+                        onScanNew = {
+                            pages.clear()
+                            screen = Screen.Camera
+                        },
+                        onOcr = { runOcrForDocument(doc) }
+                    )
+                }
+            }
+            Screen.PdfViewer -> {
+                val doc = viewerDoc
+                if (doc == null) {
+                    LaunchedEffect(Unit) { screen = Screen.Home }
+                } else {
+                    PdfViewerScreen(
+                        doc = doc,
+                        initialPage = viewerPageIndex,
+                        onBack = { screen = Screen.DocumentDetail },
+                        onCrop = { pageFile ->
+                            etiquetaPageFile = pageFile
+                            screen = Screen.Etiqueta
+                        },
+                        onEdit = { pageFile ->
+                            etiquetaPageFile = pageFile
+                            screen = Screen.Etiqueta
+                        },
+                        onOcr = { runOcrForDocument(doc) },
+                        onShare = { doc.pdfFile?.let { sharePdf(it) } },
+                        onEmail = { sendEmail(doc) },
+                        onPrint = { printPdf(doc) },
+                        onSaveAlbum = { saveToAlbum(doc) },
+                        onSaveStorage = { saveToStorage(doc) }
+                    )
+                }
+            }
+            Screen.Etiqueta -> {
+                val file = etiquetaPageFile
+                if (file == null) {
+                    LaunchedEffect(Unit) { screen = Screen.PdfViewer }
+                } else {
+                    EtiquetaScreen(
+                        pageFile = file,
+                        onBack = { screen = Screen.PdfViewer },
+                        onDone = { screen = Screen.PdfViewer }
+                    )
+                }
+            }
         }
     }
 }
@@ -1741,6 +1845,7 @@ private fun CameraScreen(
     var batchCount by remember { mutableStateOf(0) }
     var tiltX by remember { mutableStateOf(0f) }
     var tiltY by remember { mutableStateOf(0f) }
+    var showLevel by remember { mutableStateOf(true) }
 
     val resolutions = listOf(
         "3840x2160 (16:9, 7.9MP)",
@@ -1886,17 +1991,20 @@ private fun CameraScreen(
             factory = { previewView },
             modifier = Modifier.fillMaxSize()
         )
-        Canvas(modifier = Modifier.size(96.dp).padding(12.dp).align(Alignment.TopStart)) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val r = size.width / 2f
-            drawCircle(color = ComposeColor.White, radius = r, center = Offset(cx, cy), style = Stroke(width = 2f))
-            drawLine(color = ComposeColor.White, start = Offset(cx - r, cy), end = Offset(cx + r, cy), strokeWidth = 1.5f)
-            drawLine(color = ComposeColor.White, start = Offset(cx, cy - r), end = Offset(cx, cy + r), strokeWidth = 1.5f)
-            drawCircle(color = ComposeColor.White, radius = r * 0.25f, center = Offset(cx, cy), style = Stroke(width = 1.5f))
-            val bx = cx + tiltX * r * 0.7f
-            val by = cy + tiltY * r * 0.7f
-            drawCircle(color = ComposeColor.White, radius = 8f, center = Offset(bx, by))
+        if (showLevel) {
+            Canvas(modifier = Modifier.size(88.dp).padding(12.dp).align(Alignment.TopStart)) {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val r = size.width / 2f - 4f
+                drawCircle(color = ComposeColor.White.copy(alpha = 0.35f), radius = r, center = Offset(cx, cy))
+                drawCircle(color = ComposeColor.White, radius = r, center = Offset(cx, cy), style = Stroke(width = 2f))
+                drawLine(color = ComposeColor.White, start = Offset(cx - r, cy), end = Offset(cx + r, cy), strokeWidth = 1.5f)
+                drawLine(color = ComposeColor.White, start = Offset(cx, cy - r), end = Offset(cx, cy + r), strokeWidth = 1.5f)
+                drawCircle(color = ComposeColor.White, radius = r * 0.3f, center = Offset(cx, cy), style = Stroke(width = 1.5f))
+                val bx = (cx + tiltX * r * 0.7f).coerceIn(cx - r + 6f, cx + r - 6f)
+                val by = (cy + tiltY * r * 0.7f).coerceIn(cy - r + 6f, cy + r - 6f)
+                drawCircle(color = ComposeColor(0xFF00ABA9), radius = 9f, center = Offset(bx, by))
+            }
         }
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width * 0.85f
@@ -1951,6 +2059,9 @@ private fun CameraScreen(
                 cameraControl?.enableTorch(torchOn)
             }) {
                 Icon(Icons.Default.FlashlightOn, contentDescription = "Linterna", tint = if (torchOn) ComposeColor(0xFF00ABA9) else ComposeColor.White)
+            }
+            IconButton(onClick = { showLevel = !showLevel }) {
+                Icon(Icons.Default.Straighten, contentDescription = "Nivel", tint = if (showLevel) ComposeColor(0xFF00ABA9) else ComposeColor.White)
             }
             IconButton(onClick = { showSettings = true }) {
                 Icon(Icons.Default.Settings, contentDescription = "Ajustes", tint = ComposeColor.White)
@@ -2009,6 +2120,605 @@ private fun CameraScreen(
                     Box(modifier = Modifier.size(60.dp).background(ComposeColor.LightGray, shape = androidx.compose.foundation.shape.CircleShape))
                 }
                 Spacer(Modifier.width(48.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DocumentDetailScreen(
+    doc: ScanDocument,
+    onBack: () -> Unit,
+    onPreviewPdf: () -> Unit,
+    onShare: () -> Unit,
+    onEmail: () -> Unit,
+    onPrint: () -> Unit,
+    onSaveAlbum: () -> Unit,
+    onSaveStorage: () -> Unit,
+    onRename: () -> Unit,
+    onImportPdf: () -> Unit,
+    onImportImages: () -> Unit,
+    onInsertBlank: () -> Unit,
+    onOpenPage: (Int) -> Unit,
+    onScanNew: () -> Unit,
+    onOcr: () -> Unit
+) {
+    val context = LocalContext.current
+    var topMenuOpen by remember { mutableStateOf(false) }
+    var bottomMenuOpen by remember { mutableStateOf(false) }
+    var sortMode by remember { mutableStateOf(0) }
+
+    val pageFiles = remember(doc.dir.absolutePath) {
+        doc.dir.listFiles { f -> f.name.startsWith("page_") && f.name.endsWith(".jpg") }
+            ?.sortedBy { it.name } ?: emptyList()
+    }
+    val totalSize = remember(doc) {
+        pageFiles.sumOf { it.length() }
+    }
+    val sizeText = remember(totalSize) {
+        String.format("%.2f MB", totalSize / 1024.0 / 1024.0)
+    }
+    val dateText = remember(doc) {
+        formatDate(doc.lastModified)
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(doc.name) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onPreviewPdf) {
+                        Icon(Icons.Default.Description, contentDescription = "PDF")
+                    }
+                    Box {
+                        IconButton(onClick = { topMenuOpen = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "Más opciones")
+                        }
+                        DropdownMenu(expanded = topMenuOpen, onDismissRequest = { topMenuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Seleccionar") },
+                                leadingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
+                                onClick = {
+                                    topMenuOpen = false
+                                    Toast.makeText(context, "Seleccionar próximamente", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Ordenar") },
+                                leadingIcon = { Icon(Icons.Default.Menu, contentDescription = null) },
+                                onClick = {
+                                    topMenuOpen = false
+                                    sortMode = (sortMode + 1) % 3
+                                    Toast.makeText(context, "Orden cambiado", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Importar PDF") },
+                                leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) },
+                                onClick = { topMenuOpen = false; onImportPdf() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Importar imágenes") },
+                                leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null) },
+                                onClick = { topMenuOpen = false; onImportImages() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Insertar una página en blanco") },
+                                leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
+                                onClick = { topMenuOpen = false; onInsertBlank() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Cambiar nombre") },
+                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                                onClick = { topMenuOpen = false; onRename() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Ajustes del PDF") },
+                                leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) },
+                                onClick = {
+                                    topMenuOpen = false
+                                    Toast.makeText(context, "Ajustes del PDF próximamente", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            Row(
+                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onImportImages) {
+                    Icon(Icons.Default.PhotoLibrary, contentDescription = "Importar")
+                }
+                IconButton(onClick = onScanNew) {
+                    Icon(Icons.Default.CameraAlt, contentDescription = "Escanear")
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(onClick = onShare) {
+                        Icon(Icons.Default.Share, contentDescription = "Compartir")
+                    }
+                    Text("Compartir", style = MaterialTheme.typography.labelSmall)
+                }
+                Box {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        IconButton(onClick = { bottomMenuOpen = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "Más")
+                        }
+                        Text("Más", style = MaterialTheme.typography.labelSmall)
+                    }
+                    DropdownMenu(expanded = bottomMenuOpen, onDismissRequest = { bottomMenuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Enviar correo") },
+                            leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
+                            onClick = { bottomMenuOpen = false; onEmail() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Imprimir") },
+                            leadingIcon = { Icon(Icons.Default.Print, contentDescription = null) },
+                            onClick = { bottomMenuOpen = false; onPrint() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Guardar en el álbum") },
+                            leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null) },
+                            onClick = { bottomMenuOpen = false; onSaveAlbum() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Guardar en almacenamiento") },
+                            leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) },
+                            onClick = { bottomMenuOpen = false; onSaveStorage() }
+                        )
+                    }
+                }
+            }
+        }
+    ) { padding ->
+        if (pageFiles.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                Text("Sin páginas")
+            }
+        } else {
+            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(2),
+                modifier = Modifier.fillMaxSize().padding(padding).padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                gridItemsIndexed(pageFiles) { index, file ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(0.75f)
+                            .clickable { onOpenPage(index) }
+                    ) {
+                        val bmp = remember(file.absolutePath + file.lastModified()) {
+                            decodeScaled(file, 600)
+                        }
+                        if (bmp != null) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = "Página ${index + 1}",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                                Text("${index + 1}")
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth()
+                                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f))
+                                .padding(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                String.format("%02d", index + 1),
+                                color = androidx.compose.ui.graphics.Color.White,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.border(1.dp, androidx.compose.ui.graphics.Color.White).padding(horizontal = 4.dp, vertical = 2.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "$dateText, $sizeText",
+                                color = androidx.compose.ui.graphics.Color.White,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PdfViewerScreen(
+    doc: ScanDocument,
+    initialPage: Int,
+    onBack: () -> Unit,
+    onCrop: (File) -> Unit,
+    onEdit: (File) -> Unit,
+    onOcr: () -> Unit,
+    onShare: () -> Unit,
+    onEmail: () -> Unit,
+    onPrint: () -> Unit,
+    onSaveAlbum: () -> Unit,
+    onSaveStorage: () -> Unit
+) {
+    val context = LocalContext.current
+    var currentPage by remember { mutableStateOf(initialPage) }
+    var topMenuOpen by remember { mutableStateOf(false) }
+    var bottomMenuOpen by remember { mutableStateOf(false) }
+
+    val pageFiles = remember(doc.dir.absolutePath) {
+        doc.dir.listFiles { f -> f.name.startsWith("page_") && f.name.endsWith(".jpg") }
+            ?.sortedBy { it.name } ?: emptyList()
+    }
+    if (currentPage >= pageFiles.size && pageFiles.isNotEmpty()) {
+        currentPage = pageFiles.size - 1
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("<Sin título>") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = {
+                        if (pageFiles.isNotEmpty()) onCrop(pageFiles[currentPage])
+                    }) {
+                        Icon(Icons.Default.Crop, contentDescription = "Recortar")
+                    }
+                    IconButton(onClick = {
+                        if (pageFiles.isNotEmpty()) onEdit(pageFiles[currentPage])
+                    }) {
+                        Icon(Icons.Default.Edit, contentDescription = "Editar")
+                    }
+                    Box {
+                        IconButton(onClick = { topMenuOpen = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "Más opciones")
+                        }
+                        DropdownMenu(expanded = topMenuOpen, onDismissRequest = { topMenuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Extraer texto (OCR)") },
+                                onClick = { topMenuOpen = false; onOcr() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Compartir") },
+                                onClick = { topMenuOpen = false; onShare() }
+                            )
+                        }
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            Row(
+                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(onClick = {
+                        Toast.makeText(context, "Nota próximamente", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Icon(Icons.Default.Description, contentDescription = "Nota")
+                    }
+                    Text("Nota", style = MaterialTheme.typography.labelSmall)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(onClick = onOcr) {
+                        Icon(Icons.Default.Search, contentDescription = "OCR")
+                    }
+                    Text("OCR", style = MaterialTheme.typography.labelSmall)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IconButton(onClick = onShare) {
+                        Icon(Icons.Default.Share, contentDescription = "Compartir")
+                    }
+                    Text("Compartir", style = MaterialTheme.typography.labelSmall)
+                }
+                Box {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        IconButton(onClick = { bottomMenuOpen = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "Más")
+                        }
+                        Text("Más", style = MaterialTheme.typography.labelSmall)
+                    }
+                    DropdownMenu(expanded = bottomMenuOpen, onDismissRequest = { bottomMenuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Enviar correo") },
+                            leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
+                            onClick = { bottomMenuOpen = false; onEmail() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Imprimir") },
+                            leadingIcon = { Icon(Icons.Default.Print, contentDescription = null) },
+                            onClick = { bottomMenuOpen = false; onPrint() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Guardar en el álbum") },
+                            leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null) },
+                            onClick = { bottomMenuOpen = false; onSaveAlbum() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Guardar en almacenamiento") },
+                            leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) },
+                            onClick = { bottomMenuOpen = false; onSaveStorage() }
+                        )
+                    }
+                }
+            }
+        }
+    ) { padding ->
+        Box(modifier = Modifier.fillMaxSize().padding(padding).background(androidx.compose.ui.graphics.Color.Black)) {
+            if (pageFiles.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Sin páginas", color = androidx.compose.ui.graphics.Color.White)
+                }
+            } else {
+                val file = pageFiles[currentPage]
+                val bmp = remember(file.absolutePath + file.lastModified()) {
+                    decodeScaled(file, 1600)
+                }
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = "Página ${currentPage + 1}",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit
+                    )
+                } else {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("Página ${currentPage + 1}", color = androidx.compose.ui.graphics.Color.White)
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 16.dp)
+                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f), androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    IconButton(onClick = { if (currentPage > 0) currentPage-- }) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Anterior", tint = androidx.compose.ui.graphics.Color.White)
+                    }
+                    Text(
+                        "${currentPage + 1} / ${pageFiles.size}",
+                        color = androidx.compose.ui.graphics.Color.White
+                    )
+                    IconButton(onClick = { if (currentPage < pageFiles.size - 1) currentPage++ }) {
+                        Icon(Icons.Default.ArrowForward, contentDescription = "Siguiente", tint = androidx.compose.ui.graphics.Color.White)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EtiquetaScreen(
+    pageFile: File,
+    onBack: () -> Unit,
+    onDone: () -> Unit
+) {
+    val context = LocalContext.current
+    var bitmap by remember(pageFile.absolutePath) {
+        mutableStateOf(decodeScaled(pageFile, 1600))
+    }
+    var isEraser by remember { mutableStateOf(false) }
+    var penColor by remember { mutableStateOf(android.graphics.Color.BLACK) }
+    var penSize by remember { mutableStateOf(8f) }
+    var showPlusMenu by remember { mutableStateOf(false) }
+    var imageSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
+    val undoStack = remember { mutableListOf<Bitmap>() }
+
+    fun pushUndo() {
+        bitmap?.let {
+            undoStack.add(it.copy(Bitmap.Config.ARGB_8888, true))
+            if (undoStack.size > 10) undoStack.removeAt(0)
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Etiqueta") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = {
+                        if (undoStack.isNotEmpty()) {
+                            bitmap = undoStack.removeAt(undoStack.lastIndex)
+                        }
+                    }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Deshacer")
+                    }
+                    IconButton(onClick = {
+                        val bmp = bitmap ?: return@IconButton
+                        CoroutineScope(Dispatchers.IO).launch {
+                            try {
+                                FileOutputStream(pageFile).use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(context, "Guardado", Toast.LENGTH_SHORT).show()
+                                    onDone()
+                                }
+                            } catch (e: Exception) {
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(context, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                    }) {
+                        Icon(Icons.Default.Check, contentDescription = "Guardar")
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            Column(modifier = Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Black).padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Firma", color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { isEraser = false }) {
+                        Icon(Icons.Default.Edit, contentDescription = "Lápiz", tint = if (!isEraser) androidx.compose.ui.graphics.Color(0xFF00ABA9) else androidx.compose.ui.graphics.Color.White)
+                    }
+                    Box {
+                        IconButton(onClick = { showPlusMenu = true }) {
+                            Icon(Icons.Default.Add, contentDescription = "Agregar", tint = androidx.compose.ui.graphics.Color.White)
+                        }
+                        DropdownMenu(expanded = showPlusMenu, onDismissRequest = { showPlusMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Imágenes digitalizadas") },
+                                leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) },
+                                onClick = {
+                                    showPlusMenu = false
+                                    Toast.makeText(context, "Próximamente", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Crear firma") },
+                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                                onClick = {
+                                    showPlusMenu = false
+                                    Toast.makeText(context, "Próximamente", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Escanea tu firma") },
+                                leadingIcon = { Icon(Icons.Default.CameraAlt, contentDescription = null) },
+                                onClick = {
+                                    showPlusMenu = false
+                                    Toast.makeText(context, "Próximamente", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Imagen") },
+                                leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null) },
+                                onClick = {
+                                    showPlusMenu = false
+                                    Toast.makeText(context, "Próximamente", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Texto") },
+                                leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) },
+                                onClick = {
+                                    showPlusMenu = false
+                                    Toast.makeText(context, "Próximamente", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
+                    }
+                    IconButton(onClick = { isEraser = true }) {
+                        Icon(Icons.Default.Delete, contentDescription = "Borrador", tint = if (isEraser) androidx.compose.ui.graphics.Color(0xFF00ABA9) else androidx.compose.ui.graphics.Color.White)
+                    }
+                    IconButton(onClick = {
+                        Toast.makeText(context, "Cuadrícula próximamente", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Icon(Icons.Default.Menu, contentDescription = "Cuadrícula", tint = androidx.compose.ui.graphics.Color.White)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Tamaño", color = androidx.compose.ui.graphics.Color.White)
+                    Spacer(Modifier.width(8.dp))
+                    Slider(
+                        value = penSize,
+                        onValueChange = { penSize = it },
+                        valueRange = 2f..40f,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("${penSize.toInt()}", color = androidx.compose.ui.graphics.Color.White)
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        android.graphics.Color.BLACK,
+                        android.graphics.Color.RED,
+                        android.graphics.Color.BLUE,
+                        android.graphics.Color.rgb(0, 150, 0),
+                        android.graphics.Color.WHITE
+                    ).forEach { c ->
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .background(
+                                    androidx.compose.ui.graphics.Color(
+                                        android.graphics.Color.red(c) / 255f,
+                                        android.graphics.Color.green(c) / 255f,
+                                        android.graphics.Color.blue(c) / 255f,
+                                        android.graphics.Color.alpha(c) / 255f
+                                    ),
+                                    androidx.compose.foundation.shape.CircleShape
+                                )
+                                .border(2.dp, if (penColor == c) androidx.compose.ui.graphics.Color(0xFF00ABA9) else androidx.compose.ui.graphics.Color.Transparent, androidx.compose.foundation.shape.CircleShape)
+                                .clickable { penColor = c; isEraser = false }
+                        )
+                    }
+                }
+            }
+        }
+    ) { padding ->
+        Box(modifier = Modifier.fillMaxSize().padding(padding).background(androidx.compose.ui.graphics.Color.LightGray)) {
+            val bmp = bitmap
+            if (bmp == null) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Sin imagen")
+                }
+            } else {
+                Box(modifier = Modifier.fillMaxSize().onSizeChanged { imageSize = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) }) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = "Etiqueta",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit
+                    )
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(bmp, isEraser, penColor, penSize, imageSize) {
+                                detectDragGestures(
+                                    onDragStart = { pushUndo() },
+                                    onDrag = { change, _ ->
+                                        if (imageSize.width > 0 && imageSize.height > 0) {
+                                            val x = (change.position.x / imageSize.width * bmp.width).toInt().coerceIn(0, bmp.width - 1)
+                                            val y = (change.position.y / imageSize.height * bmp.height).toInt().coerceIn(0, bmp.height - 1)
+                                            val canvas = android.graphics.Canvas(bmp)
+                                            val paint = android.graphics.Paint().apply {
+                                                color = if (isEraser) android.graphics.Color.WHITE else penColor
+                                                style = android.graphics.Paint.Style.FILL
+                                                isAntiAlias = true
+                                            }
+                                            val radius = penSize * (bmp.width / imageSize.width)
+                                            canvas.drawCircle(x.toFloat(), y.toFloat(), radius, paint)
+                                        }
+                                    }
+                                )
+                            }
+                    ) {}
+                }
             }
         }
     }
