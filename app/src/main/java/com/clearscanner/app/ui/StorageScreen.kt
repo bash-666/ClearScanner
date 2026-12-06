@@ -52,7 +52,7 @@ fun dirSize(dir: File?): Long {
     return total
 }
 
-fun formatSize(bytes: Long): String {
+fun formatStorageSize(bytes: Long): String {
     if (bytes < 1024) return "$bytes B"
     val kb = bytes / 1024.0
     if (kb < 1024) return String.format(Locale.US, "%.1f KB", kb)
@@ -141,14 +141,14 @@ fun StorageScreen(onBack: () -> Unit) {
                             Text(item.name, style = MaterialTheme.typography.titleMedium)
                             Text(item.detail, style = MaterialTheme.typography.bodySmall)
                         }
-                        Text(formatSize(item.bytes), style = MaterialTheme.typography.titleMedium)
+                        Text(formatStorageSize(item.bytes), style = MaterialTheme.typography.titleMedium)
                     }
                     Divider()
                 }
                 Spacer(modifier = Modifier.height(16.dp))
-                Text("Datos de la app: ${formatSize(totalData)}", style = MaterialTheme.typography.titleMedium)
-                Text("Caché: ${formatSize(cacheBytes)} (se puede borrar sin perder nada)", style = MaterialTheme.typography.bodyMedium)
-                Text("Total: ${formatSize(totalData + cacheBytes)}", style = MaterialTheme.typography.titleMedium)
+                Text("Datos de la app: ${formatStorageSize(totalData)}", style = MaterialTheme.typography.titleMedium)
+                Text("Caché: ${formatStorageSize(cacheBytes)} (se puede borrar sin perder nada)", style = MaterialTheme.typography.bodyMedium)
+                Text("Total: ${formatStorageSize(totalData + cacheBytes)}", style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.height(16.dp))
                 Button(onClick = {
                     CoroutineScope(Dispatchers.IO).launch {
