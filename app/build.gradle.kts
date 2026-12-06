@@ -5,6 +5,16 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Keystore fija: se lee aquí, fuera de android {}, porque dentro del
+// bloque android el receptor oculta el paquete java y no compila.
+// Solo se usa si el archivo YA está subido al repo; mientras tanto se
+// sigue firmando con debug y el build no se rompe.
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = java.util.Properties()
+if (keystorePropsFile.exists()) keystoreProps.load(java.io.FileInputStream(keystorePropsFile))
+val keystoreFile = (keystoreProps["storeFile"] as? String)?.let { rootProject.file(it) }
+val useReleaseKeystore = keystoreFile != null && keystoreFile.exists()
+
 android {
     namespace = "com.clearscanner.app"
     compileSdk = 37
@@ -30,13 +40,6 @@ android {
     // a actualizar: había que desinstalar siempre. Con esta keystore la
     // firma es siempre la misma (solo hay que desinstalar UNA última vez
     // al pasar de la firma debug a esta). Sin keystore.properties, usa debug.
-    val keystorePropsFile = rootProject.file("keystore.properties")
-    val keystoreProps = java.util.Properties()
-    if (keystorePropsFile.exists()) keystoreProps.load(java.io.FileInputStream(keystorePropsFile))
-    val keystoreFile = (keystoreProps["storeFile"] as? String)?.let { rootProject.file(it) }
-    // Solo se usa la keystore fija si el archivo YA está subido al repo;
-    // mientras tanto se sigue firmando con debug y el build no se rompe.
-    val useReleaseKeystore = keystoreFile != null && keystoreFile.exists()
     signingConfigs {
         create("release") {
             if (useReleaseKeystore) {
