@@ -728,7 +728,8 @@ fun ScannerApp() {
             try {
                 val pageFiles = doc.dir.listFiles { f -> f.name.startsWith("page_") && f.name.endsWith(".jpg") }
                     ?.sortedBy { it.name } ?: emptyList()
-                val text = if (pageFiles.isEmpty()) "[Sin páginas de imagen para OCR]" else OcrHelper.extractAll(pageFiles)
+                val ocrLog = context.getExternalFilesDir(null)?.let { File(it, "ocr_log.txt") }
+                val text = if (pageFiles.isEmpty()) "[Sin páginas de imagen para OCR]" else OcrHelper.extractAll(pageFiles, ocrLog)
                 try {
                     File(doc.dir, "texto.txt").writeText(text)
                 } catch (_: Exception) { }
@@ -752,7 +753,8 @@ fun ScannerApp() {
         isProcessing = true
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val text = OcrHelper.extractAll(pages.toList())
+                val ocrLog = context.getExternalFilesDir(null)?.let { File(it, "ocr_log.txt") }
+                val text = OcrHelper.extractAll(pages.toList(), ocrLog)
                 withContext(Dispatchers.Main) {
                     isProcessing = false
                     ocrTitle = "Páginas actuales"
@@ -1136,7 +1138,7 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 1.9.12",
+                        "Versión 1.9.13",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
@@ -1507,7 +1509,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "1.9.12", onBack = { screen = Screen.Home })
+                AboutScreen(version = "1.9.13", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument
@@ -1845,10 +1847,24 @@ private fun decodeScaled(file: File, maxDim: Int): Bitmap? {
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, opts)
         if (opts.outWidth <= 0 || opts.outHeight <= 0) return null
+        // inSampleSize solo baja en potencias de 2: una foto de 3264px pedida
+        // a 1600px quedaba en 816px y por eso todo se veía suave en la app.
+        // Ahora se muestrea sin bajar de maxDim y se escala exacto a maxDim.
         var sample = 1
-        while (maxOf(opts.outWidth, opts.outHeight) / sample > maxDim) sample *= 2
+        while (maxOf(opts.outWidth, opts.outHeight) / (sample * 2) >= maxDim) sample *= 2
         val o2 = BitmapFactory.Options().apply { inSampleSize = sample }
-        BitmapFactory.decodeFile(file.absolutePath, o2)
+        val sampled = BitmapFactory.decodeFile(file.absolutePath, o2) ?: return null
+        val longest = maxOf(sampled.width, sampled.height)
+        if (longest <= maxDim) return sampled
+        val scale = maxDim.toFloat() / longest
+        val exact = Bitmap.createScaledBitmap(
+            sampled,
+            (sampled.width * scale).toInt().coerceAtLeast(1),
+            (sampled.height * scale).toInt().coerceAtLeast(1),
+            true
+        )
+        sampled.recycle()
+        exact
     } catch (e: Exception) {
         null
     }
@@ -2875,7 +2891,8 @@ private fun CameraScreen(
                         if (!isCapturing) {
                             focusCenter()
                             CoroutineScope(Dispatchers.Main).launch {
-                                kotlinx.coroutines.delay(600)
+                                // Esperar a que el autofoco se asiente (en luz baja 0.6s no alcanzaba)
+                                kotlinx.coroutines.delay(1200)
                                 takePicture()
                             }
                         }

@@ -38,15 +38,26 @@ object OcrHelper {
         return ocrMutex.withLock {
             val prepared = prepareForOcr(bitmap)
             try {
-                processOnce(recognizer, prepared)
-            } catch (_: Throwable) {
-                // Reintento con la imagen más pequeña: en algunos equipos el
-                // modelo interno falla con imágenes grandes o poca memoria.
-                val small = prepareForOcr(bitmap, 1200)
                 try {
-                    processOnce(recognizer, small)
-                } finally {
-                    if (small !== bitmap && small !== prepared) small.recycle()
+                    processOnce(recognizer, prepared)
+                } catch (_: Throwable) {
+                    // Reintento con la imagen más pequeña: en algunos equipos el
+                    // modelo interno falla con imágenes grandes o poca memoria.
+                    val small = prepareForOcr(bitmap, 1200)
+                    try {
+                        processOnce(recognizer, small)
+                    } catch (_: Throwable) {
+                        // Último intento: cliente nuevo. Si el compartido quedó
+                        // en mal estado, uno recién creado puede funcionar.
+                        val fresh = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                        try {
+                            processOnce(fresh, small)
+                        } finally {
+                            try { fresh.close() } catch (_: Exception) { }
+                        }
+                    } finally {
+                        if (small !== bitmap && small !== prepared) small.recycle()
+                    }
                 }
             } finally {
                 if (prepared !== bitmap) prepared.recycle()
@@ -90,7 +101,7 @@ object OcrHelper {
         }
     }
 
-    suspend fun extractAll(pages: List<File>): String {
+    suspend fun extractAll(pages: List<File>, logFile: File? = null): String {
         val sb = StringBuilder()
         pages.forEachIndexed { i, f ->
             sb.append("--- Página ${i + 1} ---\n")
@@ -107,9 +118,24 @@ object OcrHelper {
                 }
             } catch (e: Exception) {
                 sb.append("[No se pudo leer el texto de esta página. Inténtalo de nuevo.]")
+                // Guardar el error REAL en el log para poder diagnosticarlo
+                // (el diálogo solo muestra el mensaje amable).
+                if (logFile != null) logOcrError(logFile, f.name, e)
             }
             sb.append("\n\n")
         }
         return sb.toString()
+    }
+
+    private fun logOcrError(logFile: File, pageName: String, e: Exception) {
+        try {
+            val stamp = java.text.SimpleDateFormat(
+                "yyyy-MM-dd HH:mm:ss", java.util.Locale.US
+            ).format(java.util.Date())
+            val trace = e.stackTrace.take(6).joinToString("\n") {
+                "    at ${it.className}.${it.methodName}(${it.fileName}:${it.lineNumber})"
+            }
+            logFile.appendText("$stamp $pageName: ${e::class.java.name}: ${e.message}\n$trace\n")
+        } catch (_: Exception) { }
     }
 }

@@ -86,8 +86,10 @@ object EdgeDetector {
     // segmentos rectos largos de la imagen, los clasifica en horizontales
     // y verticales, y forma el marco con la intersección de la línea
     // superior/inferior con la izquierda/derecha. Cada combinación se
-    // puntúa con scoreQuad (que ya exige apoyo de borde en los 4 lados),
-    // así que solo gana un marco cuyos 4 bordes sean líneas reales.
+    // puntúa con scoreQuad (que ya exige apoyo de borde en los 4 lados);
+    // entre las que pasan, gana la MÁS GRANDE: la hoja contiene a las
+    // tablas, así que el marco del contenido (las tablas) siempre es
+    // más chico que el de la hoja.
     private fun detectCornersHough(src: Bitmap): Array<Point>? {
         return try {
             val mat = Mat()
@@ -139,16 +141,17 @@ object EdgeDetector {
             val lefts = dedupe(verticals.filter { (it.x1 + it.x2) / 2 < imgW * 0.6 }) { (it.x1 + it.x2) / 2 }
             val rights = dedupe(verticals.filter { (it.x1 + it.x2) / 2 > imgW * 0.4 }) { (it.x1 + it.x2) / 2 }
             var best: Array<Point>? = null
-            var bestScore = MIN_SCORE
+            var bestArea = 0.0
             for (top in tops) for (bottom in bottoms) for (left in lefts) for (right in rights) {
                 val tl = intersect(top, left) ?: continue
                 val tr = intersect(top, right) ?: continue
                 val br = intersect(bottom, right) ?: continue
                 val bl = intersect(bottom, left) ?: continue
                 val quad = arrayOf(tl, tr, br, bl)
-                val score = scoreQuad(quad, edges, gray, imgW, imgH, imgArea)
-                if (score > bestScore) {
-                    bestScore = score
+                if (scoreQuad(quad, edges, gray, imgW, imgH, imgArea) < MIN_SCORE) continue
+                val area = quadArea(quad)
+                if (area > bestArea) {
+                    bestArea = area
                     best = quad
                 }
             }
@@ -157,6 +160,17 @@ object EdgeDetector {
         } catch (_: Throwable) {
             null
         }
+    }
+
+    // Área de un cuadrilátero (fórmula del cordón).
+    private fun quadArea(quad: Array<Point>): Double {
+        var sum = 0.0
+        for (i in quad.indices) {
+            val a = quad[i]
+            val b = quad[(i + 1) % quad.size]
+            sum += a.x * b.y - b.x * a.y
+        }
+        return Math.abs(sum) / 2.0
     }
 
     private data class Line(val x1: Double, val y1: Double, val x2: Double, val y2: Double, val len: Double)
