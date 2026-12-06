@@ -1,6 +1,6 @@
 # ClearScanner
 
-![ClearScanner](docs/banner.png)
+![ClearScanner](docs/screenshots/Banner%20ClearScanner.png)
 
 Escáner de documentos para Android, gratis y sin anuncios. Fotografía una hoja, ajústala, aplícale un filtro y guárdala como PDF. Todo en el teléfono, sin cuentas y sin nube.
 
@@ -11,11 +11,11 @@ Escáner de documentos para Android, gratis y sin anuncios. Fotografía una hoja
 
 ## Capturas
 
-![ClearScanner en uso](docs/screenshots-strip.png)
+![ClearScanner en uso](docs/screenshots/Tira%20de%20capturas.png)
 
 | Inicio | Filtros | Visor PDF | Almacenamiento |
 | --- | --- | --- | --- |
-| ![Inicio](docs/screenshots/home.png) | ![Filtros](docs/screenshots/filtros.png) | ![Visor PDF](docs/screenshots/visor.png) | ![Almacenamiento](docs/screenshots/almacenamiento.png) |
+| ![Inicio](docs/screenshots/Inicio.png) | ![Filtros](docs/screenshots/Filtros.png) | ![Visor PDF](docs/screenshots/Visor%20PDF.png) | ![Almacenamiento](docs/screenshots/Almacenamiento.png) |
 | Tus documentos, con búsqueda y carpetas. | Original, Foto, Doc, Claro, Color y B/N. | Lee, anota y comparte el PDF. | Desglose de lo que ocupa espacio. |
 
 ## Qué hace
