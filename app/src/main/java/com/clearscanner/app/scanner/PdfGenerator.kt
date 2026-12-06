@@ -41,7 +41,7 @@ object PdfGenerator {
 
     // Quality levels for "Tamaño del archivo": max dimension + JPEG quality proxy
     enum class Quality(val label: String, val maxDim: Int) {
-        Actual("Actual", 2000),
+        Actual("Actual", 3000),
         Media("Media", 1400),
         Pequeno("Pequeño", 1100),
         MasPequeno("Más pequeño", 850)

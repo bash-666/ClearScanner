@@ -358,7 +358,7 @@ fun PdfPreviewScreen(
                 // watermark is visible here, not just in the saved file.
                 val pdfPath = pdfFile?.absolutePath
                 val renderedPages = remember(pdfPath, pdfFile?.lastModified(), refreshKey) {
-                    renderPdfPages(pdfFile, 1200)
+                    renderPdfPages(pdfFile, 2000)
                 }
                 val previewCount = if (renderedPages.isNotEmpty()) renderedPages.size else pageFiles.size
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {

@@ -1138,7 +1138,7 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 1.9.13",
+                        "Versión 1.9.14",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
@@ -1509,7 +1509,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "1.9.13", onBack = { screen = Screen.Home })
+                AboutScreen(version = "1.9.14", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument
@@ -2216,7 +2216,7 @@ private fun EditScreen(
         val idx = selectedPage.coerceIn(0, pages.size - 1)
         val file = pages[idx]
         val initialBmp = remember(file.absolutePath + file.lastModified()) {
-            decodeScaled(file, 1600)
+            decodeScaled(file, 2400)
         }
         EraserScreen(
             initialBitmap = initialBmp,
@@ -2312,7 +2312,7 @@ private fun EditScreen(
                 val idx = selectedPage.coerceIn(0, pages.size - 1)
                 val file = pages[idx]
                 val bmp = remember(file.absolutePath + file.lastModified() + filterMode + brightness + contrast + saturation) {
-                    val decoded = decodeScaled(file, 1200)
+                    val decoded = decodeScaled(file, 2400)
                     if (decoded != null && (brightness != 0 || contrast != 0 || saturation != 0)) {
                         val adj = ImageFilters.adjust(decoded, brightness, contrast, saturation)
                         decoded.recycle()
@@ -3393,7 +3393,7 @@ private fun PdfViewerScreen(
             } else {
                 val file = pageFiles[currentPage]
                 val bmp = remember(file.absolutePath + file.lastModified()) {
-                    decodeScaled(file, 1600)
+                    decodeScaled(file, 2400)
                 }
                 if (bmp != null) {
                     ZoomableImage(
@@ -3444,7 +3444,7 @@ private fun EtiquetaScreen(
 ) {
     val context = LocalContext.current
     var bitmap by remember(pageFile.absolutePath) {
-        mutableStateOf(decodeScaled(pageFile, 1600))
+        mutableStateOf(decodeScaled(pageFile, 2400))
     }
     var isEraser by remember { mutableStateOf(false) }
     var penColor by remember { mutableStateOf(android.graphics.Color.BLACK) }

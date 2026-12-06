@@ -16,10 +16,11 @@ import kotlin.coroutines.resumeWithException
 object OcrHelper {
 
     // Un solo reconocedor para toda la sesión, nunca se cierra, y todas
-    // las lecturas pasan por el mismo Mutex. El error interno de ML Kit
-    // ("Attempt to read from field ... on a null object reference") salía
-    // al crear un cliente por página, al cerrar el cliente mientras una
-    // lectura seguía en curso y al llamar process() dos veces a la vez.
+    // las lecturas pasan por el mismo Mutex.
+    // 2026-12-06: el ocr_log mostró que el modelo EMPAQUETADO no carga en
+    // este equipo (NPE interno de ML Kit: 'o04 rz3.a' en null, incluso con
+    // cliente nuevo). Por eso ahora se usa la variante de Play Services,
+    // que descarga el modelo una vez y luego reconoce en el equipo.
     private val ocrMutex = Mutex()
     private val recognizer: TextRecognizer by lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -117,7 +118,14 @@ object OcrHelper {
                     }
                 }
             } catch (e: Exception) {
-                sb.append("[No se pudo leer el texto de esta página. Inténtalo de nuevo.]")
+                // Si el modelo aún se está descargando, decírselo claro en
+                // vez del mensaje genérico.
+                val downloading = e is com.google.mlkit.common.MlKitException ||
+                    (e.message?.contains("model", ignoreCase = true) == true)
+                sb.append(
+                    if (downloading) "[El modelo de texto se está descargando. Conéctate a internet e inténtalo de nuevo en un momento.]"
+                    else "[No se pudo leer el texto de esta página. Inténtalo de nuevo.]"
+                )
                 // Guardar el error REAL en el log para poder diagnosticarlo
                 // (el diálogo solo muestra el mensaje amable).
                 if (logFile != null) logOcrError(logFile, f.name, e)
