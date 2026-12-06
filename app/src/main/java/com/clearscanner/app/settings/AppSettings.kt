@@ -24,10 +24,17 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("custom_camera", true)
         set(value) = prefs.edit { putBoolean("custom_camera", value) }
 
-    // Resolución de captura seleccionada con la tuerca (ej. "3264x2448")
+    // Resolución de captura seleccionada con la tuerca (ej. "3840x2160").
+    // El valor se corrige solo al abrir la app según lo que soporta la cámara.
     var captureResolution: String
-        get() = prefs.getString("capture_resolution", "4032x3024") ?: "4032x3024"
+        get() = prefs.getString("capture_resolution", "3840x2160") ?: "3840x2160"
         set(value) = prefs.edit { putString("capture_resolution", value) }
+
+    // La auto-configuración de cámara (resolución real + calidad Alta)
+    // ya se aplicó una vez; no se vuelve a tocar la calidad que elija el usuario
+    var cameraAutoConfigured: Boolean
+        get() = prefs.getBoolean("camera_auto_configured", false)
+        set(value) = prefs.edit { putBoolean("camera_auto_configured", value) }
 
     // Motor de cámara: CameraX / Camera1
     var cameraEngine: String
@@ -49,9 +56,10 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("shutter_sound", true)
         set(value) = prefs.edit { putBoolean("shutter_sound", value) }
 
-    // Calidad de imagen: Baja / Media / Alta
+    // Calidad de imagen: Baja / Media / Alta (compresión JPEG al guardar;
+    // no cambia el tamaño en píxeles). Alta por defecto: la letra queda más nítida.
     var imageQuality: String
-        get() = prefs.getString("image_quality", "Media") ?: "Media"
+        get() = prefs.getString("image_quality", "Alta") ?: "Alta"
         set(value) = prefs.edit { putString("image_quality", value) }
 
     var saveScannedImage: Boolean

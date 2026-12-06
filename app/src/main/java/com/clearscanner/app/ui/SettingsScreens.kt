@@ -114,13 +114,17 @@ private fun <T> RadioDialog(
     options: List<Pair<T, String>>,
     selected: T,
     onSelect: (T) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    description: String? = null
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column {
+                if (description != null) {
+                    Text(description, modifier = Modifier.padding(bottom = 8.dp))
+                }
                 options.forEach { (value, label) ->
                     Row(
                         modifier = Modifier.fillMaxWidth().clickable {
@@ -214,7 +218,7 @@ fun SettingsScreen(
             SettingCheckRow("Sonido del obturador", shutterSound) {
                 shutterSound = it; settings.shutterSound = it
             }
-            SettingRow("Calidad de imagen", imageQuality) { dialog = "quality" }
+            SettingRow("Calidad de imagen", "$imageQuality · Compresión al guardar, no cambia el tamaño") { dialog = "quality" }
             SettingCheckRow("Guardar la imagen escaneada a l...", saveScanned) {
                 saveScanned = it; settings.saveScannedImage = it
             }
@@ -288,7 +292,8 @@ fun SettingsScreen(
             options = listOf("Baja" to "Baja", "Media" to "Media", "Alta" to "Alta"),
             selected = imageQuality,
             onSelect = { imageQuality = it; settings.imageQuality = it },
-            onDismiss = { dialog = null }
+            onDismiss = { dialog = null },
+            description = "Compresión JPEG al guardar la foto. Alta = letras más nítidas y archivo más grande. No cambia el tamaño en píxeles, solo qué tan limpia sale la letra."
         )
         "filename" -> RadioDialog(
             title = "Formato del nombre de archivo",

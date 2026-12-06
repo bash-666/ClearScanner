@@ -185,6 +185,30 @@ private data class PenStroke(
 fun ScannerApp() {
     val context = LocalContext.current
     val appSettings = remember { com.clearscanner.app.settings.AppSettings(context) }
+    // Auto-configuración según el log de la cámara: lee las capacidades
+    // reales (tamaños JPEG que soporta) y ajusta la resolución a la más
+    // alta real. La calidad se pone en Alta solo la primera vez; después
+    // se respeta lo que elija el usuario.
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            try {
+                val info = queryBackCameraInfo(context)
+                val max = info.maxJpeg
+                if (max != null) {
+                    val supported = info.jpegSizes.map { "${it.width}x${it.height}" }
+                    if (appSettings.captureResolution.substringBefore(" ").trim() !in supported) {
+                        appSettings.captureResolution = formatCameraResolution(max)
+                    }
+                }
+                if (!appSettings.cameraAutoConfigured) {
+                    if (appSettings.imageQuality != "Alta") {
+                        appSettings.imageQuality = "Alta"
+                    }
+                    appSettings.cameraAutoConfigured = true
+                }
+            } catch (_: Exception) { }
+        }
+    }
     var screen by remember { mutableStateOf(Screen.Home) }
     var pendingCaptureFile by remember { mutableStateOf<File?>(null) }
     var edgeAdjustPageIndex by remember { mutableStateOf<Int?>(null) }
@@ -1161,7 +1185,7 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 1.9.17",
+                        "Versión 1.9.18",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
@@ -1535,7 +1559,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "1.9.17", onBack = { screen = Screen.Home })
+                AboutScreen(version = "1.9.18", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument
@@ -2583,9 +2607,11 @@ private fun CameraScreen(
         } catch (_: Exception) { }
     }
 
-    val resolutions = listOf(
-        "4032x3024 (4:3, 12.2MP)",
-        "3840x2160 (16:9, 7.9MP)",
+    // Resoluciones reales que soporta la cámara (del log de la cámara),
+    // no una lista escrita a mano: este teléfono llega a 3840x2160,
+    // no a 4032x3024. Si no se pueden leer, se usa la lista de siempre.
+    val fallbackResolutions = listOf(
+        "3840x2160 (16:9, 8.3MP)",
         "3264x2448 (4:3, 7.6MP)",
         "2560x1920 (4:3, 4.7MP)",
         "1920x1080 (16:9, 2.0MP)",
@@ -2600,6 +2626,26 @@ private fun CameraScreen(
         "1080x720 (3:2, 0.7MP)",
         "960x720 (4:3, 0.7MP)"
     )
+
+    var supportedResolutions by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            try {
+                val info = queryBackCameraInfo(context)
+                val list = info.jpegSizes.map { formatCameraResolution(it) }
+                val supportedKeys = info.jpegSizes.map { "${it.width}x${it.height}" }
+                withContext(Dispatchers.Main) {
+                    if (list.isNotEmpty()) {
+                        supportedResolutions = list
+                        if (selectedResolution.substringBefore(" ").trim() !in supportedKeys) {
+                            selectedResolution = list.first()
+                        }
+                    }
+                }
+            } catch (_: Exception) { }
+        }
+    }
+    val resolutions = if (supportedResolutions.isNotEmpty()) supportedResolutions else fallbackResolutions
 
     fun parseResolution(s: String): android.util.Size {
         val part = s.substringBefore(" ").trim()
@@ -2755,6 +2801,11 @@ private fun CameraScreen(
             title = { Text("Resolución") },
             text = {
                 Column(modifier = Modifier.height(420.dp).verticalScroll(rememberScrollState())) {
+                    Text(
+                        "Tamaño de la foto en píxeles (ancho × alto). Más píxeles = más detalle. Solo se muestran los tamaños que tu cámara soporta.",
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
                     resolutions.forEach { res ->
                         Row(
                             modifier = Modifier.fillMaxWidth().clickable {

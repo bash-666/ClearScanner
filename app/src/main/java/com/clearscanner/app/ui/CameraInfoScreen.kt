@@ -41,6 +41,61 @@ import java.util.Locale
 // Informe de las APIs de cámara del teléfono: qué cámaras hay, qué nivel
 // de Camera2 exponen, qué tamaños JPEG soportan y cuál conviene usar.
 // También se guarda como log en camera_log.txt para compartirlo.
+
+// Capacidades de la cámara trasera (la que usa el escáner), leídas en
+// vivo de Camera2. La app usa esto para auto-configurarse: el log es
+// solo la versión legible de estos mismos datos.
+data class BackCameraInfo(
+    val level: String,
+    val maxJpeg: android.util.Size?,
+    val jpegSizes: List<android.util.Size>
+)
+
+fun queryBackCameraInfo(context: Context): BackCameraInfo {
+    var level = "desconocido"
+    var sizes: List<android.util.Size> = emptyList()
+    try {
+        val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        for (id in manager.cameraIdList) {
+            val c = manager.getCameraCharacteristics(id)
+            if (c.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_BACK) continue
+            level = when (c.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL)) {
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY -> "LEGACY"
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED -> "LIMITED"
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_FULL -> "FULL"
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3 -> "LEVEL_3"
+                CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_EXTERNAL -> "EXTERNAL"
+                else -> "desconocido"
+            }
+            val map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            sizes = map?.getOutputSizes(ImageFormat.JPEG)
+                ?.sortedByDescending { it.width * it.height }
+                ?.distinct() ?: emptyList()
+            break
+        }
+    } catch (_: Exception) { }
+    return BackCameraInfo(level, sizes.firstOrNull(), sizes)
+}
+
+// "3840x2160 (16:9, 8.3MP)" — el mismo formato que muestra la tuerca
+// de la cámara, para que la resolución guardada coincida con la lista.
+fun formatCameraResolution(size: android.util.Size): String {
+    val mp = size.width * size.height / 1_000_000.0
+    val g = gcd(size.width, size.height)
+    val ratio = "${size.width / g}:${size.height / g}"
+    return "${size.width}x${size.height} ($ratio, ${String.format(Locale.US, "%.1f", mp)}MP)"
+}
+
+private fun gcd(a: Int, b: Int): Int {
+    var x = a
+    var y = b
+    while (y != 0) {
+        val t = x % y
+        x = y
+        y = t
+    }
+    return x
+}
 fun buildCameraReport(context: Context): String {
     val sb = StringBuilder()
     val date = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date())
@@ -52,11 +107,13 @@ fun buildCameraReport(context: Context): String {
     sb.appendLine("- CameraX (Jetpack) 1.4.2, sobre la API Camera2 de Android.")
     sb.appendLine("- NO usa la vieja API Camera1 ni la app de cámara del sistema,")
     sb.appendLine("  salvo que actives 'Usar cámara del sistema' en Configuración.")
-    sb.appendLine("- Enfoque continuo (CONTROL_AF_MODE_CONTINUOUS_PICTURE), con")
+    sb.appendLine("- Enfoque automático (CONTROL_AF_MODE_AUTO), con")
     sb.appendLine("  enfoque al centro antes de disparar.")
     sb.appendLine("- Exposición: -1 paso para que las hojas blancas no se quemen.")
+    sb.appendLine("- La app lee las capacidades de la cámara y se configura sola")
+    sb.appendLine("  (resolución a la más alta real, calidad Alta para documentos).")
     sb.appendLine("- Captura: JPEG, resolución elegida en la tuerca de la cámara")
-    sb.appendLine("  (por defecto 3264x2448), calidad según Configuración.")
+    sb.appendLine("  (por defecto la más alta que soporta tu cámara), calidad Alta.")
     sb.appendLine()
     sb.appendLine("CÁMARAS DEL TELÉFONO:")
     var backLevel = ""

@@ -125,6 +125,14 @@ object OcrHelper {
             return api2
         }
         try { api2.end() } catch (_: Exception) { }
+        // Último intento: un solo idioma. La combinación "spa+eng" puede
+        // fallar en este equipo aunque los datos estén bien.
+        val api3 = com.googlecode.tesseract.android.TessBaseAPI()
+        if (api3.init(tessDir.absolutePath, "spa")) {
+            tessApi = api3
+            return api3
+        }
+        try { api3.end() } catch (_: Exception) { }
         val sizes = listOf("spa", "eng").joinToString(", ") { lang ->
             "$lang=${File(tessdataDir, "$lang.traineddata").length()}"
         }
