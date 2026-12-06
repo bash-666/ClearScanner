@@ -158,7 +158,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Screen { Home, Camera, EdgeAdjust, Edit, DocumentDetail, PdfViewer, Etiqueta, PdfPreview, Signature, Settings, Backup, Trash, Tutorial, About, SaveToStorage, CameraInfo, AiTools }
+private enum class Screen { Home, Camera, EdgeAdjust, Edit, DocumentDetail, PdfViewer, Etiqueta, PdfPreview, Signature, Settings, Backup, Trash, Tutorial, About, SaveToStorage, CameraInfo, AiTools, Storage }
 private enum class FilterMode { Original, Grises, BlancoNegro, Contraste, Foto, Doc, Claro, Color }
 private enum class SortMode { FechaCreacionDesc, FechaCreacionAsc, FechaModificacionDesc, FechaModificacionAsc, NombreAsc, NombreDesc }
 
@@ -293,6 +293,7 @@ fun ScannerApp() {
             Screen.DocumentDetail -> screen = Screen.Home
             Screen.SaveToStorage -> screen = if (selectedDocument != null) Screen.DocumentDetail else Screen.Home
             Screen.CameraInfo -> screen = Screen.Settings
+            Screen.Storage -> screen = Screen.Settings
             Screen.AiTools -> screen = Screen.Home
             Screen.PdfViewer -> screen = Screen.DocumentDetail
             Screen.Etiqueta -> screen = Screen.PdfViewer
@@ -1234,7 +1235,7 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 2.0.6",
+                        "Versión 2.0.7",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
@@ -1567,7 +1568,8 @@ fun ScannerApp() {
                 SettingsScreen(
                     settings = appSettings,
                     onBack = { screen = Screen.Home },
-                    onOpenCameraInfo = { screen = Screen.CameraInfo }
+                    onOpenCameraInfo = { screen = Screen.CameraInfo },
+                    onOpenStorage = { screen = Screen.Storage }
                 )
             }
             Screen.AiTools -> {
@@ -1589,6 +1591,9 @@ fun ScannerApp() {
             }
             Screen.CameraInfo -> {
                 CameraInfoScreen(onBack = { screen = Screen.Settings })
+            }
+            Screen.Storage -> {
+                StorageScreen(onBack = { screen = Screen.Settings })
             }
             Screen.Backup -> {
                 BackupScreen(
@@ -1615,7 +1620,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "2.0.6", onBack = { screen = Screen.Home })
+                AboutScreen(version = "2.0.7", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument

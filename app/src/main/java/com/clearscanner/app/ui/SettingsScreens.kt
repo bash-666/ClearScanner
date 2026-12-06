@@ -152,7 +152,8 @@ private fun <T> RadioDialog(
 fun SettingsScreen(
     settings: AppSettings,
     onBack: () -> Unit,
-    onOpenCameraInfo: () -> Unit = {}
+    onOpenCameraInfo: () -> Unit = {},
+    onOpenStorage: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var theme by remember { mutableStateOf(settings.theme) }
@@ -215,6 +216,7 @@ fun SettingsScreen(
                 useSystemCamera = it; settings.useSystemCamera = it
             }
             SettingRow("Información de cámara (qué APIs usa este teléfono)", "Ver log") { onOpenCameraInfo() }
+            SettingRow("Almacenamiento (qué ocupa espacio)", "Ver desglose") { onOpenStorage() }
             SettingCheckRow("Sonido del obturador", shutterSound) {
                 shutterSound = it; settings.shutterSound = it
             }
