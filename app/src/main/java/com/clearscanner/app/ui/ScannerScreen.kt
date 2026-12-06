@@ -1130,7 +1130,7 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 1.9.9",
+                        "Versión 1.9.10",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
@@ -1486,7 +1486,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "1.9.9", onBack = { screen = Screen.Home })
+                AboutScreen(version = "1.9.10", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument
@@ -2446,6 +2446,7 @@ private fun CameraScreen(
     var tiltY by remember { mutableStateOf(0f) }
     var showLevel by remember { mutableStateOf(true) }
     var autoCountdown by remember { mutableStateOf(0) }
+    var isCapturing by remember { mutableStateOf(false) }
 
     fun focusCenter() {
         try {
@@ -2521,6 +2522,12 @@ private fun CameraScreen(
                 )
                 cameraControl = camera.cameraControl
                 maxZoom = camera.cameraInfo.zoomState.value?.maxZoomRatio ?: 4f
+                // Las hojas blancas queman la foto: baja 1 paso la exposición
+                // para que el papel no salga sobreexpuesto y la tinta no se borre
+                try {
+                    val evRange = camera.cameraInfo.exposureState.exposureCompensationRange
+                    if (evRange.contains(-1)) camera.cameraControl.setExposureCompensationIndex(-1)
+                } catch (_: Exception) { }
                 // Enfoque automático al centro al abrir la cámara
                 focusCenter()
             } catch (e: Exception) {
@@ -2551,6 +2558,8 @@ private fun CameraScreen(
 
     fun takePicture() {
         val capture = imageCapture ?: return
+        if (isCapturing) return
+        isCapturing = true
         val dir = File(context.cacheDir, "pages").apply { mkdirs() }
         val file = File(dir, "page_${System.currentTimeMillis()}.jpg")
         val options = ImageCapture.OutputFileOptions.Builder(file).build()
@@ -2559,6 +2568,7 @@ private fun CameraScreen(
             androidx.core.content.ContextCompat.getMainExecutor(context),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                    isCapturing = false
                     // Aplicar la calidad de imagen de Configuración (Baja/Media/Alta)
                     val quality = when (camSettings.imageQuality) {
                         "Baja" -> 70
@@ -2580,6 +2590,7 @@ private fun CameraScreen(
                     }
                 }
                 override fun onError(exception: ImageCaptureException) {
+                    isCapturing = false
                     Toast.makeText(context, "Error al capturar: ${exception.message}", Toast.LENGTH_SHORT).show()
                 }
             }
@@ -2808,7 +2819,15 @@ private fun CameraScreen(
                     }
                 }
                 Box(
-                    modifier = Modifier.size(72.dp).background(ComposeColor.White, shape = androidx.compose.foundation.shape.CircleShape).clickable { takePicture() },
+                    modifier = Modifier.size(72.dp).background(ComposeColor.White, shape = androidx.compose.foundation.shape.CircleShape).clickable {
+                        if (!isCapturing) {
+                            focusCenter()
+                            CoroutineScope(Dispatchers.Main).launch {
+                                kotlinx.coroutines.delay(600)
+                                takePicture()
+                            }
+                        }
+                    },
                     contentAlignment = Alignment.Center
                 ) {
                     Box(modifier = Modifier.size(60.dp).background(ComposeColor.LightGray, shape = androidx.compose.foundation.shape.CircleShape))

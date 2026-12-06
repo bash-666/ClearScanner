@@ -409,7 +409,7 @@ private fun decodeScaledForEdit(file: java.io.File): Bitmap? {
         BitmapFactory.decodeFile(file.absolutePath, opts)
         if (opts.outWidth <= 0) return null
         var sample = 1
-        while (maxOf(opts.outWidth, opts.outHeight) / sample > 900) sample *= 2
+        while (maxOf(opts.outWidth, opts.outHeight) / sample > 1200) sample *= 2
         val o2 = BitmapFactory.Options().apply { inSampleSize = sample }
         BitmapFactory.decodeFile(file.absolutePath, o2)
     } catch (e: Exception) {
