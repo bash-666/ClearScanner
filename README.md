@@ -1,27 +1,53 @@
 # ClearScanner
 
-Escáner de documentos para Android, libre de anuncios.
+![ClearScanner](docs/banner.png)
 
-## v1.9.0
-- Crear firma: los trazos ya se ven en vivo (antes solo al salir); dibujo por trazos con estado
-- Etiqueta: dibujo por trazos, sin crash al dibujar sobre la imagen (ya no se muta el bitmap durante el dibujo)
-- Marca de agua: la vista previa del PDF ahora renderiza el PDF real, así la marca de agua aplicada sí se ve
-- Configuración: tema (Claro/Oscuro/Sistema), color de acento, motor de cámara (CameraX/Camera1), sonido del obturador, calidad de imagen, nombre del documento (+Fecha/+Hora), tamaño de página, resolución (150/300 DPI), orientación, escala, correo por defecto, idioma OCR
-- Menú lateral: Configuración, Sincronización con la nube, Copia de seguridad, Papelera, Tutorial, Versión Pro, Contacto, Acerca de
-- Copia de seguridad: crear ZIP de todos los documentos y restaurar desde ZIP
-- Papelera: eliminar mueve a la papelera, con restaurar y eliminar para siempre
-- Tutorial: guía completa de uso
-- Ordenar documentos por: fecha de creación/modificación asc/desc, nombre asc/desc
-- v1.8.0: B/N gris suave, brillo/contraste/saturación arreglados, marca de agua en vivo, crear firma
-- v1.7.0: vista previa del PDF interna con tamaño, marca de agua y ajustes
-- v1.6.0: iconos menús, auto-borde con lupa y sin trabas, filtros referencia, B/N reversible
-- v1.5.0: cámara sin título, nivel toggle, detalle documento, visor y etiqueta
-- v1.4.0: 2 pantallas tras captura fusionadas
-- v1.2.0: cámara estilo referencia y menú de documento completo
-- v1.1.0: Mis documentos, importar PDF/imágenes, filtros, recorte OpenCV, OCR ML Kit
+Escáner de documentos para Android, gratis y sin anuncios. Fotografía una hoja, ajústala, aplícale un filtro y guárdala como PDF. Todo en el teléfono, sin cuentas y sin nube.
+
+[![Version](https://img.shields.io/badge/version-2.0.9-00ABA9)](https://github.com/bash-666/ClearScanner/releases)
+[![License](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+[![Android](https://img.shields.io/badge/Android-9.0%2B-green)](https://github.com/bash-666/ClearScanner/releases)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.4-purple)](https://github.com/bash-666/ClearScanner)
+
+## Capturas
+
+![ClearScanner en uso](docs/screenshots-strip.png)
+
+| Inicio | Filtros | Visor PDF | Almacenamiento |
+| --- | --- | --- | --- |
+| ![Inicio](docs/screenshots/home.png) | ![Filtros](docs/screenshots/filtros.png) | ![Visor PDF](docs/screenshots/visor.png) | ![Almacenamiento](docs/screenshots/almacenamiento.png) |
+| Tus documentos, con búsqueda y carpetas. | Original, Foto, Doc, Claro, Color y B/N. | Lee, anota y comparte el PDF. | Desglose de lo que ocupa espacio. |
+
+## Qué hace
+
+- **Escanear:** cámara integrada con auto-captura, enfoque, linterna y nivel. También puedes usar la cámara del sistema o importar fotos y PDF.
+- **Detectar la hoja:** recorte automático del borde con IA (U²-Net-p, en el teléfono) y detección clásica como respaldo. Ajuste manual del marco.
+- **Filtros:** Original, Foto, Doc, Claro y Color, con blanco y negro independiente. Brillo, contraste y saturación.
+- **PDF:** exporta a PDF con tamaño de página, orientación, escala y contraseña opcional (AES-128). Vista previa real del PDF.
+- **OCR:** extrae el texto de las páginas en el teléfono (Tesseract, español e inglés). Sin enviar nada a ningún servidor.
+- **Etiqueta:** firma escaneada, texto e imágenes como pegatinas, borrador, notas por página y marca de agua (texto o imagen).
+- **Organizar:** carpetas, búsqueda, ordenar por fecha o nombre, papelera con restaurar, copia de seguridad y restauración en ZIP.
+- **Idioma:** español, English, français y português. Se cambia en Configuración, sin reinstalar.
+- **Almacenamiento:** desglose por carpeta (documentos, papelera, modelos IA, datos OCR, caché) y botón para vaciar la caché.
+
+## Privacidad
+
+100% local. Sin cuentas, sin nube, sin anuncios y sin rastreo. Los documentos, los modelos de IA y los datos de OCR viven solo en tu teléfono. El único uso de internet es la primera descarga de los modelos de IA y de OCR.
+
+## Novedades (2.0.9)
+
+- La caché ya no crece sin parar: al abrir la app se borran los archivos temporales de escaneos anteriores.
+- Idioma de la app: español, inglés, francés y portugués.
+- Pantalla de almacenamiento con desglose por carpeta y botón para vaciar la caché.
+
+## Descargar
+
+Descarga el APK desde [Releases](https://github.com/bash-666/ClearScanner/releases). Elige el APK `arm64-v8a` (la mayoría de los teléfonos actuales) o `armeabi-v7a` si tu teléfono es más antiguo. Requiere Android 9.0 o superior.
 
 ## Compilar
-GitHub Actions compila el APK release. Workflow en `.github/workflows/build.yml`.
+
+GitHub Actions compila el APK release en cada push a `main`. El workflow está en `.github/workflows/build.yml` y el artefacto se llama `clearscanner-release-apk`.
 
 ## Licencia
-GPL-3.0
+
+GPL-3.0. Ver [LICENSE](LICENSE).
