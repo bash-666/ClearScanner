@@ -27,54 +27,112 @@ object OcrHelper {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     }
 
-    suspend fun extractText(imageFile: File): String {
+    suspend fun extractText(imageFile: File, tessDir: File? = null): String {
         val bitmap = BitmapFactory.decodeFile(imageFile.absolutePath) ?: return ""
         return try {
-            extractText(bitmap)
+            extractText(bitmap, tessDir)
         } finally {
             bitmap.recycle()
         }
     }
 
-    suspend fun extractText(bitmap: Bitmap): String {
+    suspend fun extractText(bitmap: Bitmap, tessDir: File? = null): String {
         return ocrMutex.withLock {
             val prepared = prepareForOcr(bitmap)
             try {
                 try {
-                    processOnce(recognizer, prepared)
+                    extractTextMlKit(bitmap, prepared)
                 } catch (_: Throwable) {
-                    // Reintento con la imagen más pequeña: en algunos equipos el
-                    // modelo interno falla con imágenes grandes o poca memoria.
-                    val small = prepareForOcr(bitmap, 1200)
-                    try {
-                        processOnce(recognizer, small)
-                    } catch (_: Throwable) {
-                        // Último intento: cliente nuevo. Si el compartido quedó
-                        // en mal estado, uno recién creado puede funcionar.
-                        val fresh = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-                        try {
-                            processOnce(fresh, small)
-                        } catch (_: Throwable) {
-                            // El modelo de Play Services se descarga en el
-                            // primer uso: esperar a que termine y probar una
-                            // vez más antes de rendirse.
-                            delay(8000)
-                            val fresh2 = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-                            try {
-                                processOnce(fresh2, small)
-                            } finally {
-                                try { fresh2.close() } catch (_: Exception) { }
-                            }
-                        } finally {
-                            try { fresh.close() } catch (_: Exception) { }
-                        }
-                    } finally {
-                        if (small !== bitmap && small !== prepared) small.recycle()
-                    }
+                    // ML Kit falló en este equipo (su modelo nunca carga,
+                    // ni el empaquetado ni el de Play Services): Tesseract
+                    // es 100% offline y no depende de Play Services.
+                    if (tessDir == null) throw Exception("OCR no disponible")
+                    extractTextTesseract(prepared, tessDir)
                 }
             } finally {
                 if (prepared !== bitmap) prepared.recycle()
             }
+        }
+    }
+
+    // Intentos con ML Kit (compartido -> más pequeño -> cliente nuevo ->
+    // esperar descarga -> cliente nuevo). Lanza si todos fallan.
+    private suspend fun extractTextMlKit(bitmap: Bitmap, prepared: Bitmap): String {
+        try {
+            return processOnce(recognizer, prepared)
+        } catch (_: Throwable) {
+            // Reintento con la imagen más pequeña: en algunos equipos el
+            // modelo interno falla con imágenes grandes o poca memoria.
+            val small = prepareForOcr(bitmap, 1200)
+            try {
+                return processOnce(recognizer, small)
+            } catch (_: Throwable) {
+                // Último intento: cliente nuevo. Si el compartido quedó
+                // en mal estado, uno recién creado puede funcionar.
+                val fresh = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                try {
+                    return processOnce(fresh, small)
+                } catch (_: Throwable) {
+                    // El modelo de Play Services se descarga en el
+                    // primer uso: esperar a que termine y probar una
+                    // vez más antes de rendirse.
+                    delay(8000)
+                    val fresh2 = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                    try {
+                        return processOnce(fresh2, small)
+                    } finally {
+                        try { fresh2.close() } catch (_: Exception) { }
+                    }
+                } finally {
+                    try { fresh.close() } catch (_: Exception) { }
+                }
+            } finally {
+                if (small !== bitmap && small !== prepared) small.recycle()
+            }
+        }
+    }
+
+    // ---- Tesseract (respaldo offline) ----
+    private var tessApi: com.googlecode.tesseract.android.TessBaseAPI? = null
+
+    private fun extractTextTesseract(bitmap: Bitmap, tessDir: File): String {
+        val api = ensureTesseract(tessDir)
+        api.setImage(bitmap)
+        val text = api.utF8Text ?: ""
+        api.clear()
+        return text.trim()
+    }
+
+    private fun ensureTesseract(tessDir: File): com.googlecode.tesseract.android.TessBaseAPI {
+        tessApi?.let { return it }
+        val tessdataDir = File(tessDir, "tessdata").apply { mkdirs() }
+        for (lang in listOf("spa", "eng")) {
+            val f = File(tessdataDir, "$lang.traineddata")
+            if (!f.exists() || f.length() < 500_000) downloadTraineddata(lang, f)
+        }
+        val api = com.googlecode.tesseract.android.TessBaseAPI()
+        if (!api.init(tessDir.absolutePath, "spa+eng")) {
+            throw Exception("Tesseract no se pudo iniciar")
+        }
+        tessApi = api
+        return api
+    }
+
+    private fun downloadTraineddata(lang: String, dest: File) {
+        val url = java.net.URL(
+            "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/$lang.traineddata"
+        )
+        val conn = url.openConnection() as java.net.HttpURLConnection
+        conn.connectTimeout = 15000
+        conn.readTimeout = 60000
+        conn.connect()
+        if (conn.responseCode != 200) throw Exception("No se pudo descargar $lang.traineddata (${conn.responseCode})")
+        conn.inputStream.use { input ->
+            dest.outputStream().use { output -> input.copyTo(output) }
+        }
+        if (dest.length() < 500_000) {
+            dest.delete()
+            throw Exception("Descarga de $lang.traineddata incompleta")
         }
     }
 
@@ -114,7 +172,7 @@ object OcrHelper {
         }
     }
 
-    suspend fun extractAll(pages: List<File>, logFile: File? = null): String {
+    suspend fun extractAll(pages: List<File>, logFile: File? = null, tessDir: File? = null): String {
         val sb = StringBuilder()
         pages.forEachIndexed { i, f ->
             sb.append("--- Página ${i + 1} ---\n")
@@ -124,7 +182,7 @@ object OcrHelper {
                     sb.append("[No se pudo leer la imagen]")
                 } else {
                     try {
-                        sb.append(extractText(bitmap))
+                        sb.append(extractText(bitmap, tessDir))
                     } finally {
                         bitmap.recycle()
                     }

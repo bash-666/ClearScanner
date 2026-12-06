@@ -729,7 +729,7 @@ fun ScannerApp() {
                 val pageFiles = doc.dir.listFiles { f -> f.name.startsWith("page_") && f.name.endsWith(".jpg") }
                     ?.sortedBy { it.name } ?: emptyList()
                 val ocrLog = context.getExternalFilesDir(null)?.let { File(it, "ocr_log.txt") }
-                val text = if (pageFiles.isEmpty()) "[Sin páginas de imagen para OCR]" else OcrHelper.extractAll(pageFiles, ocrLog)
+                val text = if (pageFiles.isEmpty()) "[Sin páginas de imagen para OCR]" else OcrHelper.extractAll(pageFiles, ocrLog, context.filesDir)
                 try {
                     File(doc.dir, "texto.txt").writeText(text)
                 } catch (_: Exception) { }
@@ -754,7 +754,7 @@ fun ScannerApp() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val ocrLog = context.getExternalFilesDir(null)?.let { File(it, "ocr_log.txt") }
-                val text = OcrHelper.extractAll(pages.toList(), ocrLog)
+                val text = OcrHelper.extractAll(pages.toList(), ocrLog, context.filesDir)
                 withContext(Dispatchers.Main) {
                     isProcessing = false
                     ocrTitle = "Páginas actuales"
@@ -1138,7 +1138,7 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 1.9.15",
+                        "Versión 1.9.16",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
@@ -1509,7 +1509,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "1.9.15", onBack = { screen = Screen.Home })
+                AboutScreen(version = "1.9.16", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument
@@ -2559,7 +2559,7 @@ private fun CameraScreen(
                 androidx.camera.camera2.interop.Camera2Interop.Extender(previewBuilder)
                     .setCaptureRequestOption(
                         android.hardware.camera2.CaptureRequest.CONTROL_AF_MODE,
-                        android.hardware.camera2.CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+                        android.hardware.camera2.CaptureRequest.CONTROL_AF_MODE_AUTO
                     )
                 val preview = previewBuilder.build().also {
                     it.setSurfaceProvider(previewView.surfaceProvider)
@@ -2579,7 +2579,7 @@ private fun CameraScreen(
                 androidx.camera.camera2.interop.Camera2Interop.Extender(captureBuilder)
                     .setCaptureRequestOption(
                         android.hardware.camera2.CaptureRequest.CONTROL_AF_MODE,
-                        android.hardware.camera2.CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+                        android.hardware.camera2.CaptureRequest.CONTROL_AF_MODE_AUTO
                     )
                 val capture = captureBuilder.build()
                 imageCapture = capture
