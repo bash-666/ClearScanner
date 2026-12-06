@@ -13,8 +13,8 @@ android {
         applicationId = "com.clearscanner.app"
         minSdk = 28
         targetSdk = 37
-        versionCode = 21
-        versionName = "1.9.11"
+        versionCode = 22
+        versionName = "1.9.12"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -24,9 +24,34 @@ android {
         localeFilters += listOf("es", "en")
     }
 
+    // Firma release con una keystore fija (keystore.properties en la raíz
+    // del repo + keystore/clearscanner-release.keystore). Con la clave debug
+    // cada build de Actions generaba una firma distinta y Android se negaba
+    // a actualizar: había que desinstalar siempre. Con esta keystore la
+    // firma es siempre la misma (solo hay que desinstalar UNA última vez
+    // al pasar de la firma debug a esta). Sin keystore.properties, usa debug.
+    val keystorePropsFile = rootProject.file("keystore.properties")
+    val keystoreProps = java.util.Properties()
+    if (keystorePropsFile.exists()) keystoreProps.load(java.io.FileInputStream(keystorePropsFile))
+    val keystoreFile = (keystoreProps["storeFile"] as? String)?.let { rootProject.file(it) }
+    // Solo se usa la keystore fija si el archivo YA está subido al repo;
+    // mientras tanto se sigue firmando con debug y el build no se rompe.
+    val useReleaseKeystore = keystoreFile != null && keystoreFile.exists()
+    signingConfigs {
+        create("release") {
+            if (useReleaseKeystore) {
+                storeFile = keystoreFile
+                storePassword = keystoreProps["storePassword"] as String
+                keyAlias = keystoreProps["keyAlias"] as String
+                keyPassword = keystoreProps["keyPassword"] as String
+                storeType = keystoreProps["storeType"] as? String ?: "PKCS12"
+            }
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (useReleaseKeystore) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -84,6 +109,12 @@ dependencies {
 
     // ML Kit for OCR
     implementation(libs.mlkit.text.recognition)
+
+    // iText 5: cifrado del PDF con contraseña (Guardar en almacenamiento)
+    implementation(libs.itextpdf)
+
+    // DocumentFile para el selector de carpeta (Guardar en almacenamiento)
+    implementation(libs.androidx.documentfile)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

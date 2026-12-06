@@ -34,6 +34,17 @@ class AppSettings(context: Context) {
         get() = prefs.getString("camera_engine", "CameraX") ?: "CameraX"
         set(value) = prefs.edit { putString("camera_engine", value) }
 
+    // Usar la cámara del sistema (la app de cámara del teléfono) en vez
+    // de la cámara integrada de ClearScanner
+    var useSystemCamera: Boolean
+        get() = prefs.getBoolean("use_system_camera", false)
+        set(value) = prefs.edit { putBoolean("use_system_camera", value) }
+
+    // Carpeta elegida para "Guardar en almacenamiento" (URI SAF, "" = ninguna)
+    var saveFolderUri: String
+        get() = prefs.getString("save_folder_uri", "") ?: ""
+        set(value) = prefs.edit { putString("save_folder_uri", value) }
+
     var shutterSound: Boolean
         get() = prefs.getBoolean("shutter_sound", true)
         set(value) = prefs.edit { putBoolean("shutter_sound", value) }

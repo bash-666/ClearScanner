@@ -156,7 +156,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Screen { Home, Camera, EdgeAdjust, Edit, DocumentDetail, PdfViewer, Etiqueta, PdfPreview, Signature, Settings, Backup, Trash, Tutorial, About }
+private enum class Screen { Home, Camera, EdgeAdjust, Edit, DocumentDetail, PdfViewer, Etiqueta, PdfPreview, Signature, Settings, Backup, Trash, Tutorial, About, SaveToStorage, CameraInfo }
 private enum class FilterMode { Original, Grises, BlancoNegro, Contraste, Foto, Doc, Claro, Color }
 private enum class SortMode { FechaCreacionDesc, FechaCreacionAsc, FechaModificacionDesc, FechaModificacionAsc, NombreAsc, NombreDesc }
 
@@ -193,6 +193,7 @@ fun ScannerApp() {
     var importQueue by remember { mutableStateOf<List<File>>(emptyList()) }
     var saveTargetDoc by remember { mutableStateOf<ScanDocument?>(null) }
     var selectedDocument by remember { mutableStateOf<ScanDocument?>(null) }
+    var saveDoc by remember { mutableStateOf<ScanDocument?>(null) }
     var viewerDoc by remember { mutableStateOf<ScanDocument?>(null) }
     var previewDoc by remember { mutableStateOf<ScanDocument?>(null) }
     var viewerPageIndex by remember { mutableStateOf(0) }
@@ -264,6 +265,8 @@ fun ScannerApp() {
                 }
             }
             Screen.DocumentDetail -> screen = Screen.Home
+            Screen.SaveToStorage -> screen = if (selectedDocument != null) Screen.DocumentDetail else Screen.Home
+            Screen.CameraInfo -> screen = Screen.Settings
             Screen.PdfViewer -> screen = Screen.DocumentDetail
             Screen.Etiqueta -> screen = Screen.PdfViewer
             Screen.Signature -> screen = Screen.Etiqueta
@@ -569,6 +572,42 @@ fun ScannerApp() {
                     refresh()
                     Toast.makeText(context, "PDF importado: $name (${rendered.size} págs)", Toast.LENGTH_LONG).show()
                 }
+
+    // Cámara del sistema: usa la app de cámara del teléfono en vez de la
+    // integrada (se activa en Configuración). La foto vuelve aquí y sigue
+    // el flujo normal (Ajuste del borde -> filtros).
+    var pendingSystemCaptureFile by remember { mutableStateOf<File?>(null) }
+    val systemCameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { success ->
+        val file = pendingSystemCaptureFile
+        pendingSystemCaptureFile = null
+        if (success && file != null && file.exists() && file.length() > 0) {
+            normalizePhotoOrientation(file)
+            pendingCaptureFile = file
+            screen = Screen.EdgeAdjust
+        } else {
+            file?.delete()
+        }
+    }
+
+    fun openCamera() {
+        if (appSettings.useSystemCamera) {
+            try {
+                val dir = File(context.cacheDir, "pages").apply { mkdirs() }
+                val file = File(dir, "page_${System.currentTimeMillis()}.jpg")
+                file.createNewFile()
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                pendingSystemCaptureFile = file
+                systemCameraLauncher.launch(uri)
+            } catch (e: Exception) {
+                Toast.makeText(context, "No se pudo abrir la cámara del sistema, usando la de la app", Toast.LENGTH_SHORT).show()
+                screen = Screen.Camera
+            }
+        } else {
+            screen = Screen.Camera
+        }
+    }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     isProcessing = false
@@ -864,40 +903,6 @@ fun ScannerApp() {
         }
     }
 
-    fun saveToStorage(doc: ScanDocument) {
-        val pdf = doc.pdfFile ?: return
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, "${doc.name}.pdf")
-                    put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ClearScanner")
-                        put(MediaStore.Downloads.IS_PENDING, 1)
-                    }
-                }
-                val resolver = context.contentResolver
-                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    ?: throw Exception("No se pudo crear archivo")
-                resolver.openOutputStream(uri)?.use { out ->
-                    pdf.inputStream().use { it.copyTo(out) }
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    values.clear()
-                    values.put(MediaStore.Downloads.IS_PENDING, 0)
-                    resolver.update(uri, values, null, null)
-                }
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Guardado en almacenamiento", Toast.LENGTH_SHORT).show()
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Error al guardar: ${e.message}", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
-
     fun renameDocument(doc: ScanDocument, newName: String) {
         val clean = newName.trim()
         if (clean.isEmpty()) return
@@ -1130,7 +1135,7 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 1.9.11",
+                        "Versión 1.9.12",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
@@ -1310,7 +1315,7 @@ fun ScannerApp() {
                         Button(
                             onClick = {
                                 pages.clear()
-                                screen = Screen.Camera
+                                openCamera()
                             },
                             modifier = Modifier.weight(1f).height(56.dp)
                         ) {
@@ -1344,7 +1349,7 @@ fun ScannerApp() {
                 onEmail = { doc -> sendEmail(doc) },
                 onPrint = { doc -> printPdf(doc) },
                 onSaveAlbum = { doc -> saveToAlbum(doc) },
-                onSaveStorage = { doc -> saveToStorage(doc) },
+                onSaveStorage = { doc -> saveDoc = doc; screen = Screen.SaveToStorage },
                 onRename = { doc -> renameTarget = doc },
                 onMove = { doc -> moveTarget = doc },
                 onToggleSelect = { doc ->
@@ -1426,7 +1431,7 @@ fun ScannerApp() {
                         screen = Screen.Home
                     }
                 },
-                onAddPhoto = { screen = Screen.Camera },
+                onAddPhoto = { openCamera() },
                 onImport = { importImagesLauncher.launch(arrayOf("image/*")) },
                 onInsertBlank = { insertBlankPage() },
                 onRemoveLast = { if (pages.isNotEmpty()) pages.removeAt(pages.lastIndex) },
@@ -1458,8 +1463,23 @@ fun ScannerApp() {
             Screen.Settings -> {
                 SettingsScreen(
                     settings = appSettings,
-                    onBack = { screen = Screen.Home }
+                    onBack = { screen = Screen.Home },
+                    onOpenCameraInfo = { screen = Screen.CameraInfo }
                 )
+            }
+            Screen.SaveToStorage -> {
+                val doc = saveDoc
+                if (doc == null) {
+                    LaunchedEffect(Unit) { screen = Screen.Home }
+                } else {
+                    SaveToStorageScreen(
+                        doc = doc,
+                        onBack = { screen = if (selectedDocument != null) Screen.DocumentDetail else Screen.Home }
+                    )
+                }
+            }
+            Screen.CameraInfo -> {
+                CameraInfoScreen(onBack = { screen = Screen.Settings })
             }
             Screen.Backup -> {
                 BackupScreen(
@@ -1486,7 +1506,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "1.9.11", onBack = { screen = Screen.Home })
+                AboutScreen(version = "1.9.12", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument
@@ -1501,7 +1521,7 @@ fun ScannerApp() {
                         onEmail = { sendEmail(doc) },
                         onPrint = { printPdf(doc) },
                         onSaveAlbum = { saveToAlbum(doc) },
-                        onSaveStorage = { saveToStorage(doc) },
+                        onSaveStorage = { saveDoc = doc; screen = Screen.SaveToStorage },
                         onRename = { renameTarget = doc },
                         onImportPdf = { importPdfLauncher.launch(arrayOf("application/pdf")) },
                         onImportImages = { importImagesLauncher.launch(arrayOf("image/*")) },
@@ -1516,7 +1536,7 @@ fun ScannerApp() {
                         },
                         onScanNew = {
                             pages.clear()
-                            screen = Screen.Camera
+                            openCamera()
                         },
                         onOcr = { runOcrForDocument(doc) },
                         onDeletePages = { files ->
@@ -1564,7 +1584,7 @@ fun ScannerApp() {
                         onEmail = { sendEmail(doc) },
                         onPrint = { printPdf(doc) },
                         onSaveAlbum = { saveToAlbum(doc) },
-                        onSaveStorage = { saveToStorage(doc) }
+                        onSaveStorage = { saveDoc = doc; screen = Screen.SaveToStorage }
                     )
                 }
             }
@@ -1786,6 +1806,37 @@ private fun textBitmap(text: String, sizePx: Float, color: Int): Bitmap {
     val canvas = android.graphics.Canvas(out)
     canvas.drawText(text, 8f, -fm.top + 8f, paint)
     return out
+}
+
+// La cámara del sistema guarda la orientación en EXIF y la app decodifica
+// sin aplicarla, así que la foto podía salir girada. Normaliza el archivo
+// para que el ajuste del borde lo vea derecho.
+private fun normalizePhotoOrientation(file: File) {
+    try {
+        val exif = android.media.ExifInterface(file.absolutePath)
+        val orientation = exif.getAttributeInt(
+            android.media.ExifInterface.TAG_ORIENTATION,
+            android.media.ExifInterface.ORIENTATION_NORMAL
+        )
+        val degrees = when (orientation) {
+            android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+        if (degrees == 0f) return
+        val bmp = BitmapFactory.decodeFile(file.absolutePath) ?: return
+        val matrix = android.graphics.Matrix().apply { postRotate(degrees) }
+        val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+        FileOutputStream(file).use { rotated.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        bmp.recycle()
+        rotated.recycle()
+        exif.setAttribute(
+            android.media.ExifInterface.TAG_ORIENTATION,
+            android.media.ExifInterface.ORIENTATION_NORMAL.toString()
+        )
+        exif.saveAttributes()
+    } catch (_: Exception) { }
 }
 
 private fun decodeScaled(file: File, maxDim: Int): Bitmap? {

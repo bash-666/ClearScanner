@@ -147,13 +147,15 @@ private fun <T> RadioDialog(
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenCameraInfo: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var theme by remember { mutableStateOf(settings.theme) }
     var accent by remember { mutableStateOf(settings.accentColor) }
     var customCamera by remember { mutableStateOf(settings.customCamera) }
     var cameraEngine by remember { mutableStateOf(settings.cameraEngine) }
+    var useSystemCamera by remember { mutableStateOf(settings.useSystemCamera) }
     var shutterSound by remember { mutableStateOf(settings.shutterSound) }
     var imageQuality by remember { mutableStateOf(settings.imageQuality) }
     var saveScanned by remember { mutableStateOf(settings.saveScannedImage) }
@@ -205,6 +207,10 @@ fun SettingsScreen(
                 customCamera = it; settings.customCamera = it
             }
             SettingRow("Motor de cámara", if (cameraEngine == "CameraX") "CameraX (recomendado – mejor calidad)" else "Camera1 (antiguo – mejor para dispositivos más antiguos)") { dialog = "engine" }
+            SettingCheckRow("Usar cámara del sistema (la app de cámara del teléfono)", useSystemCamera) {
+                useSystemCamera = it; settings.useSystemCamera = it
+            }
+            SettingRow("Información de cámara (qué APIs usa este teléfono)", "Ver log") { onOpenCameraInfo() }
             SettingCheckRow("Sonido del obturador", shutterSound) {
                 shutterSound = it; settings.shutterSound = it
             }

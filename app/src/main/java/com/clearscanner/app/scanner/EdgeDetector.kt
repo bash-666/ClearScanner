@@ -48,6 +48,12 @@ object EdgeDetector {
     }
 
     fun detectCorners(src: Bitmap): Array<Point>? {
+        // 0) Líneas rectas largas (Hough): el patrón de la cama, la ropa y
+        // los muebles producen muchos bordes Canny pero no líneas rectas
+        // largas; los bordes de la hoja sí lo son. Es la forma más fiable
+        // de encontrar el marco cuando la hoja está completa en la foto.
+        val hough = detectCornersHough(src)
+        if (hough != null) return hough
         // 1) Color-aware edges at full preview size
         for ((low, high) in listOf(Pair(75.0, 200.0), Pair(50.0, 150.0), Pair(30.0, 100.0))) {
             val found = detectCornersColorEdges(src, low, high)
@@ -74,6 +80,97 @@ object EdgeDetector {
         // 4) Last resort: bounding box of the biggest contour (better than
         // the default inset frame, it at least hugs the book/page)
         return largestContourRect(src)
+    }
+
+    // Detección por líneas rectas (transformada de Hough). Busca los
+    // segmentos rectos largos de la imagen, los clasifica en horizontales
+    // y verticales, y forma el marco con la intersección de la línea
+    // superior/inferior con la izquierda/derecha. Cada combinación se
+    // puntúa con scoreQuad (que ya exige apoyo de borde en los 4 lados),
+    // así que solo gana un marco cuyos 4 bordes sean líneas reales.
+    private fun detectCornersHough(src: Bitmap): Array<Point>? {
+        return try {
+            val mat = Mat()
+            Utils.bitmapToMat(src, mat)
+            val channels = mutableListOf<Mat>()
+            Core.split(mat, channels)
+            val edges = Mat.zeros(mat.rows(), mat.cols(), CvType.CV_8UC1)
+            for (ch in channels) {
+                val blur = Mat()
+                Imgproc.GaussianBlur(ch, blur, Size(5.0, 5.0), 0.0)
+                val chEdges = Mat()
+                Imgproc.Canny(blur, chEdges, 50.0, 150.0)
+                Core.bitwise_or(edges, chEdges, edges)
+                blur.release(); chEdges.release(); ch.release()
+            }
+            val gray = Mat()
+            Imgproc.cvtColor(mat, gray, Imgproc.COLOR_RGBA2GRAY)
+            val lines = Mat()
+            val minLen = 0.25 * minOf(src.width, src.height)
+            Imgproc.HoughLinesP(edges, lines, 1.0, Math.PI / 180.0, 100, minLen, 20.0)
+            val imgW = src.width.toDouble()
+            val imgH = src.height.toDouble()
+            val imgArea = imgW * imgH
+            val horizontals = mutableListOf<Line>()
+            val verticals = mutableListOf<Line>()
+            for (i in 0 until lines.rows()) {
+                val v = lines.get(i, 0)
+                val x1 = v[0]; val y1 = v[1]; val x2 = v[2]; val y2 = v[3]
+                val len = Math.hypot(x2 - x1, y2 - y1)
+                var angle = Math.toDegrees(Math.atan2(y2 - y1, x2 - x1))
+                if (angle < 0) angle += 180.0
+                if (angle < 25 || angle > 155) {
+                    horizontals.add(Line(x1, y1, x2, y2, len))
+                } else if (angle in 65.0..115.0) {
+                    verticals.add(Line(x1, y1, x2, y2, len))
+                }
+            }
+            // Quedarse con las líneas más largas, sin duplicados cercanos
+            fun dedupe(cands: List<Line>, pos: (Line) -> Double): List<Line> {
+                val kept = mutableListOf<Line>()
+                for (l in cands.sortedByDescending { it.len }) {
+                    if (kept.none { Math.abs(pos(it) - pos(l)) < 20.0 }) kept.add(l)
+                    if (kept.size >= 3) break
+                }
+                return kept
+            }
+            val tops = dedupe(horizontals.filter { (it.y1 + it.y2) / 2 < imgH * 0.6 }) { (it.y1 + it.y2) / 2 }
+            val bottoms = dedupe(horizontals.filter { (it.y1 + it.y2) / 2 > imgH * 0.4 }) { (it.y1 + it.y2) / 2 }
+            val lefts = dedupe(verticals.filter { (it.x1 + it.x2) / 2 < imgW * 0.6 }) { (it.x1 + it.x2) / 2 }
+            val rights = dedupe(verticals.filter { (it.x1 + it.x2) / 2 > imgW * 0.4 }) { (it.x1 + it.x2) / 2 }
+            var best: Array<Point>? = null
+            var bestScore = MIN_SCORE
+            for (top in tops) for (bottom in bottoms) for (left in lefts) for (right in rights) {
+                val tl = intersect(top, left) ?: continue
+                val tr = intersect(top, right) ?: continue
+                val br = intersect(bottom, right) ?: continue
+                val bl = intersect(bottom, left) ?: continue
+                val quad = arrayOf(tl, tr, br, bl)
+                val score = scoreQuad(quad, edges, gray, imgW, imgH, imgArea)
+                if (score > bestScore) {
+                    bestScore = score
+                    best = quad
+                }
+            }
+            mat.release(); edges.release(); gray.release(); lines.release()
+            best
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private data class Line(val x1: Double, val y1: Double, val x2: Double, val y2: Double, val len: Double)
+
+    // Intersección de dos rectas infinitas (cada una por sus extremos).
+    // Devuelve null si son (casi) paralelas.
+    private fun intersect(a: Line, b: Line): Point? {
+        val den = (a.x1 - a.x2) * (b.y1 - b.y2) - (a.y1 - a.y2) * (b.x1 - b.x2)
+        if (Math.abs(den) < 1e-6) return null
+        val d1 = a.x1 * a.y2 - a.y1 * a.x2
+        val d2 = b.x1 * b.y2 - b.y1 * b.x2
+        val px = (d1 * (b.x1 - b.x2) - (a.x1 - a.x2) * d2) / den
+        val py = (d1 * (b.y1 - b.y2) - (a.y1 - a.y2) * d2) / den
+        return Point(px, py)
     }
 
     // Grayscale Canny misses page borders where the colors differ but the
