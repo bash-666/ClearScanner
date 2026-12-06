@@ -8,10 +8,22 @@ import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.File
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 object OcrHelper {
+
+    // Un solo reconocedor para toda la sesión, nunca se cierra, y todas
+    // las lecturas pasan por el mismo Mutex. El error interno de ML Kit
+    // ("Attempt to read from field ... on a null object reference") salía
+    // al crear un cliente por página, al cerrar el cliente mientras una
+    // lectura seguía en curso y al llamar process() dos veces a la vez.
+    private val ocrMutex = Mutex()
+    private val recognizer: TextRecognizer by lazy {
+        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    }
 
     suspend fun extractText(imageFile: File): String {
         val bitmap = BitmapFactory.decodeFile(imageFile.absolutePath) ?: return ""
@@ -22,33 +34,23 @@ object OcrHelper {
         }
     }
 
-    // One recognizer per call, closed afterwards. Creating a new client
-    // for every page (and never closing it) crashed ML Kit internally
-    // with a NullPointerException ("Attempt to read from field ... on a
-    // null object reference").
     suspend fun extractText(bitmap: Bitmap): String {
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        try {
-            return runWithRetry(recognizer, bitmap)
-        } finally {
-            recognizer.close()
-        }
-    }
-
-    private suspend fun runWithRetry(recognizer: TextRecognizer, bitmap: Bitmap): String {
-        val prepared = prepareForOcr(bitmap)
-        return try {
-            processOnce(recognizer, prepared)
-        } catch (e: Exception) {
-            // One retry with a fresh client: the model may not have been ready
-            val retryRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        return ocrMutex.withLock {
+            val prepared = prepareForOcr(bitmap)
             try {
-                processOnce(retryRecognizer, prepared)
+                processOnce(recognizer, prepared)
+            } catch (_: Throwable) {
+                // Reintento con la imagen más pequeña: en algunos equipos el
+                // modelo interno falla con imágenes grandes o poca memoria.
+                val small = prepareForOcr(bitmap, 1200)
+                try {
+                    processOnce(recognizer, small)
+                } finally {
+                    if (small !== bitmap && small !== prepared) small.recycle()
+                }
             } finally {
-                retryRecognizer.close()
+                if (prepared !== bitmap) prepared.recycle()
             }
-        } finally {
-            if (prepared !== bitmap) prepared.recycle()
         }
     }
 
@@ -66,8 +68,7 @@ object OcrHelper {
 
     // ML Kit works best with ARGB_8888 images no larger than ~2000px
     // on the longest side; huge captures made it fail.
-    private fun prepareForOcr(src: Bitmap): Bitmap {
-        val maxDim = 2000
+    private fun prepareForOcr(src: Bitmap, maxDim: Int = 2000): Bitmap {
         val longest = maxOf(src.width, src.height)
         val scaled = if (longest > maxDim) {
             val scale = maxDim.toFloat() / longest
@@ -91,29 +92,23 @@ object OcrHelper {
 
     suspend fun extractAll(pages: List<File>): String {
         val sb = StringBuilder()
-        // Reuse ONE recognizer for all pages instead of one per page
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        try {
-            pages.forEachIndexed { i, f ->
-                sb.append("--- Página ${i + 1} ---\n")
-                try {
-                    val bitmap = BitmapFactory.decodeFile(f.absolutePath)
-                    if (bitmap == null) {
-                        sb.append("[No se pudo leer la imagen]")
-                    } else {
-                        try {
-                            sb.append(runWithRetry(recognizer, bitmap))
-                        } finally {
-                            bitmap.recycle()
-                        }
+        pages.forEachIndexed { i, f ->
+            sb.append("--- Página ${i + 1} ---\n")
+            try {
+                val bitmap = BitmapFactory.decodeFile(f.absolutePath)
+                if (bitmap == null) {
+                    sb.append("[No se pudo leer la imagen]")
+                } else {
+                    try {
+                        sb.append(extractText(bitmap))
+                    } finally {
+                        bitmap.recycle()
                     }
-                } catch (e: Exception) {
-                    sb.append("[No se pudo leer el texto de esta página. Revisa tu conexión a internet e inténtalo de nuevo.]")
                 }
-                sb.append("\n\n")
+            } catch (e: Exception) {
+                sb.append("[No se pudo leer el texto de esta página. Inténtalo de nuevo.]")
             }
-        } finally {
-            recognizer.close()
+            sb.append("\n\n")
         }
         return sb.toString()
     }

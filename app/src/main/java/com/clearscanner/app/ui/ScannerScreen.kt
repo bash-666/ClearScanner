@@ -701,7 +701,7 @@ fun ScannerApp() {
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     isProcessing = false
-                    Toast.makeText(context, "Error OCR: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "No se pudo leer el texto. Inténtalo de nuevo.", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -722,7 +722,7 @@ fun ScannerApp() {
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     isProcessing = false
-                    Toast.makeText(context, "Error OCR: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "No se pudo leer el texto. Inténtalo de nuevo.", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -1130,7 +1130,7 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 1.9.10",
+                        "Versión 1.9.11",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
@@ -1486,7 +1486,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "1.9.10", onBack = { screen = Screen.Home })
+                AboutScreen(version = "1.9.11", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument

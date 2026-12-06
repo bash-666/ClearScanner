@@ -110,51 +110,65 @@ object ImageFilters {
         }
     }
 
-    fun docFilter(src: Bitmap): Bitmap {
-        // Doc: estira los niveles [55..200] -> [0..255]. El papel queda
-        // prácticamente blanco y las letras bien negras, sin quemar los
-        // tonos medios ni los colores (el 1.7/+35 anterior volvía blanca
-        // hasta la portada de un libro).
-        val flat = flattenLight(src)
-        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        val paint = Paint()
-        val cm = ColorMatrix(
-            floatArrayOf(
-                1.76f, 0f, 0f, 0f, -97f,
-                0f, 1.76f, 0f, 0f, -97f,
-                0f, 0f, 1.76f, 0f, -97f,
-                0f, 0f, 0f, 1f, 0f
+    // Curva de documento: el papel queda blanco y la tinta oscura. La
+    // tinta de bolígrafo es clara (150-200), así que un estirado lineal
+    // la mandaba a blanco y la "quemaba". Esta curva deja el papel arriba
+    // (casi no se mueve) y oscurece los tonos medios donde vive la tinta.
+    // Se aplica por luminancia para no cambiar los colores de la tinta.
+    private fun docCurveLut(black: Double, white: Double, gamma: Double): IntArray {
+        val lut = IntArray(256)
+        for (v in 0..255) {
+            lut[v] = when {
+                v <= black -> 0
+                v >= white -> 255
+                else -> {
+                    val tt = (v - black) / (white - black)
+                    (255.0 * Math.pow(tt, gamma)).toInt().coerceIn(0, 255)
+                }
+            }
+        }
+        return lut
+    }
+
+    private fun applyCurve(src: Bitmap, lut: IntArray): Bitmap {
+        val w = src.width
+        val h = src.height
+        val pixels = IntArray(w * h)
+        src.getPixels(pixels, 0, w, 0, 0, w, h)
+        for (i in pixels.indices) {
+            val px = pixels[i]
+            val r = android.graphics.Color.red(px)
+            val g = android.graphics.Color.green(px)
+            val b = android.graphics.Color.blue(px)
+            val lum = 0.299 * r + 0.587 * g + 0.114 * b
+            val newLum = lut[lum.toInt().coerceIn(0, 255)]
+            val f = if (lum > 1.0) newLum / lum else 0.0
+            pixels[i] = android.graphics.Color.rgb(
+                (r * f).toInt().coerceIn(0, 255),
+                (g * f).toInt().coerceIn(0, 255),
+                (b * f).toInt().coerceIn(0, 255)
             )
-        )
-        val sat = ColorMatrix()
-        sat.setSaturation(0.8f)
-        cm.postConcat(sat)
-        paint.colorFilter = ColorMatrixColorFilter(cm)
-        canvas.drawBitmap(flat, 0f, 0f, paint)
+        }
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        out.setPixels(pixels, 0, w, 0, 0, w, h)
+        return out
+    }
+
+    fun docFilter(src: Bitmap): Bitmap {
+        // Doc: primero iguala la luz de toda la hoja y luego aplica la
+        // curva (negro 60, blanco 225, gamma 1.5). El papel queda blanco
+        // y la tinta clara de bolígrafo se oscurece en vez de quemarse.
+        val flat = flattenLight(src)
+        val out = applyCurve(flat, docCurveLut(60.0, 225.0, 1.5))
         if (flat !== src) flat.recycle()
         return out
     }
 
     fun magicFilter(src: Bitmap): Bitmap {
-        // Claro: igual que Doc pero en mayor medida (niveles [70..185]).
+        // Claro: igual que Doc pero más fuerte (negro 80, blanco 220,
+        // gamma 1.8). El papel queda blanco puro y la tinta aún más oscura.
         val flat = flattenLight(src)
-        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(out)
-        val paint = Paint()
-        val cm = ColorMatrix(
-            floatArrayOf(
-                2.22f, 0f, 0f, 0f, -155f,
-                0f, 2.22f, 0f, 0f, -155f,
-                0f, 0f, 2.22f, 0f, -155f,
-                0f, 0f, 0f, 1f, 0f
-            )
-        )
-        val sat = ColorMatrix()
-        sat.setSaturation(0.65f)
-        cm.postConcat(sat)
-        paint.colorFilter = ColorMatrixColorFilter(cm)
-        canvas.drawBitmap(flat, 0f, 0f, paint)
+        val out = applyCurve(flat, docCurveLut(80.0, 220.0, 1.8))
         if (flat !== src) flat.recycle()
         return out
     }

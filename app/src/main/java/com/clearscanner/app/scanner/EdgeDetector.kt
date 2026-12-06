@@ -239,19 +239,21 @@ object EdgeDetector {
         if (quadW <= 0 || quadH <= 0) return -1.0
         val aspect = quadW / quadH
         if (aspect < 0.3 || aspect > 3.0) return -1.0
-        // Perimeter support: how much of the quad's border lies on a real
-        // edge in the edge map. A page border scores high; an arbitrary
-        // big contour crossing fabric/furniture scores low.
-        var hit = 0
-        var total = 0
+        // Perimeter support: how much of each side lies on a real edge in
+        // the edge map. A page border scores high on ALL four sides; an
+        // arbitrary big contour crossing fabric/furniture can average well
+        // while one side (e.g. its top edge running through featureless
+        // clothing above the page) has almost no edge under it. Reject
+        // quads whose weakest side is nearly unsupported.
+        val sideSupport = DoubleArray(4)
         for (i in 0..3) {
             val a = quad[i]
             val b = quad[(i + 1) % 4]
+            var hit = 0
             for (k in 0 until 20) {
                 val f = k / 19.0
                 val x = (a.x + (b.x - a.x) * f).toInt().coerceIn(0, edges.cols() - 1)
                 val y = (a.y + (b.y - a.y) * f).toInt().coerceIn(0, edges.rows() - 1)
-                total++
                 var found = false
                 val x0 = maxOf(0, x - 2); val x1 = minOf(edges.cols() - 1, x + 2)
                 val y0 = maxOf(0, y - 2); val y1 = minOf(edges.rows() - 1, y + 2)
@@ -263,8 +265,10 @@ object EdgeDetector {
                 }
                 if (found) hit++
             }
+            sideSupport[i] = hit / 20.0
         }
-        val support = hit.toDouble() / total.coerceAtLeast(1)
+        if ((sideSupport.minOrNull() ?: 0.0) < 0.15) return -1.0
+        val support = sideSupport.average()
         // Paper is usually brighter than its surroundings (bonus only, so a
         // dark book cover can still win on its edge support).
         var brightBonus = 0.0
