@@ -1,4 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.io.FileInputStream
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -10,8 +12,8 @@ plugins {
 // Solo se usa si el archivo YA está subido al repo; mientras tanto se
 // sigue firmando con debug y el build no se rompe.
 val keystorePropsFile = rootProject.file("keystore.properties")
-val keystoreProps = java.util.Properties()
-if (keystorePropsFile.exists()) keystoreProps.load(java.io.FileInputStream(keystorePropsFile))
+val keystoreProps = Properties()
+if (keystorePropsFile.exists()) keystoreProps.load(FileInputStream(keystorePropsFile))
 val keystoreFile = (keystoreProps["storeFile"] as? String)?.let { rootProject.file(it) }
 val useReleaseKeystore = keystoreFile != null && keystoreFile.exists()
 
