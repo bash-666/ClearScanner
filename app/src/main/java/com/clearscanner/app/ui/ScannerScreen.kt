@@ -573,6 +573,15 @@ fun ScannerApp() {
                     Toast.makeText(context, "PDF importado: $name (${rendered.size} págs)", Toast.LENGTH_LONG).show()
                 }
 
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    isProcessing = false
+                    Toast.makeText(context, "Error al importar PDF: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     // Cámara del sistema: usa la app de cámara del teléfono en vez de la
     // integrada (se activa en Configuración). La foto vuelve aquí y sigue
     // el flujo normal (Ajuste del borde -> filtros).
@@ -606,14 +615,6 @@ fun ScannerApp() {
             }
         } else {
             screen = Screen.Camera
-        }
-    }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    isProcessing = false
-                    Toast.makeText(context, "Error al importar PDF: ${e.message}", Toast.LENGTH_LONG).show()
-                }
-            }
         }
     }
 

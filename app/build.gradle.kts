@@ -7,8 +7,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// Keystore fija: se lee aquí, fuera de android {}, porque dentro del
-// bloque android el receptor oculta el paquete java y no compila.
+// Keystore fija: se lee aquí arriba con imports (en el script de Gradle
+// el nombre `java` es el accesorio del plugin Java y tapa el paquete java).
 // Solo se usa si el archivo YA está subido al repo; mientras tanto se
 // sigue firmando con debug y el build no se rompe.
 val keystorePropsFile = rootProject.file("keystore.properties")
