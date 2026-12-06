@@ -166,7 +166,7 @@ fun PdfPreviewScreen(
                     isProcessing = false
                     refreshKey++
                     onPdfChanged()
-                    android.widget.Toast.makeText(context, "Ajustes del PDF aplicados", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(context, tr("Ajustes del PDF aplicados"), android.widget.Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
@@ -236,7 +236,7 @@ fun PdfPreviewScreen(
                     isProcessing = false
                     refreshKey++
                     onPdfChanged()
-                    android.widget.Toast.makeText(context, "Marca de agua aplicada", Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(context, tr("Marca de agua aplicada"), Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
@@ -277,12 +277,12 @@ fun PdfPreviewScreen(
                         }
                         DropdownMenu(expanded = topMenuOpen, onDismissRequest = { topMenuOpen = false }) {
                             DropdownMenuItem(
-                                text = { Text("Ajustes del PDF") },
+                                text = { Text(tr("Ajustes del PDF")) },
                                 leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) },
                                 onClick = { topMenuOpen = false; showSettings = true }
                             )
                             DropdownMenuItem(
-                                text = { Text("Compartir") },
+                                text = { Text(tr("Compartir")) },
                                 leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
                                 onClick = { topMenuOpen = false; onShare() }
                             )
@@ -341,7 +341,7 @@ fun PdfPreviewScreen(
                             IconButton(onClick = onShare) {
                                 Icon(Icons.Default.Share, contentDescription = "Compartir", tint = Color.White)
                             }
-                            Text("Compartir", color = Color.White, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
+                            Text(tr("Compartir"), color = Color.White, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -351,7 +351,7 @@ fun PdfPreviewScreen(
         Box(modifier = Modifier.fillMaxSize().padding(padding).background(Color(0xFFEEEEEE))) {
             if (pageFiles.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Sin páginas")
+                    Text(tr("Sin páginas"))
                 }
             } else {
                 // Preview renders the real PDF (via PdfRenderer) so an applied
@@ -506,7 +506,7 @@ private fun WatermarkEditorPanel(
         var newText by remember { mutableStateOf(watermarkText) }
         AlertDialog(
             onDismissRequest = { showTextDialog = false },
-            title = { Text("Ingrese texto") },
+            title = { Text(tr("Ingrese texto")) },
             text = {
                 OutlinedTextField(
                     value = newText,
@@ -519,10 +519,10 @@ private fun WatermarkEditorPanel(
                 TextButton(onClick = {
                     watermarkText = newText
                     showTextDialog = false
-                }) { Text("Aceptar") }
+                }) { Text(tr("Aceptar")) }
             },
             dismissButton = {
-                TextButton(onClick = { showTextDialog = false }) { Text("Cancelar") }
+                TextButton(onClick = { showTextDialog = false }) { Text(tr("Cancelar")) }
             }
         )
     }
@@ -530,7 +530,7 @@ private fun WatermarkEditorPanel(
     if (showFontDialog) {
         AlertDialog(
             onDismissRequest = { showFontDialog = false },
-            title = { Text("Elegir fuente") },
+            title = { Text(tr("Elegir fuente")) },
             text = {
                 Column {
                     WatermarkHelper.FONT_NAMES.forEach { name ->
@@ -550,7 +550,7 @@ private fun WatermarkEditorPanel(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showFontDialog = false }) { Text("Cerrar") }
+                TextButton(onClick = { showFontDialog = false }) { Text(tr("Cerrar")) }
             }
         )
     }
@@ -559,7 +559,7 @@ private fun WatermarkEditorPanel(
         var selectedColor by remember { mutableStateOf(watermarkColor) }
         AlertDialog(
             onDismissRequest = { showColorDialog = false },
-            title = { Text("Selecciona un color") },
+            title = { Text(tr("Selecciona un color")) },
             text = {
                 Column {
                     val colors = listOf(
@@ -600,11 +600,11 @@ private fun WatermarkEditorPanel(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                        TextButton(onClick = { showColorDialog = false }) { Text("Personalizar") }
+                        TextButton(onClick = { showColorDialog = false }) { Text(tr("Personalizar")) }
                         TextButton(onClick = {
                             watermarkColor = selectedColor
                             showColorDialog = false
-                        }) { Text("Seleccionar") }
+                        }) { Text(tr("Seleccionar")) }
                     }
                 }
             },
@@ -619,15 +619,15 @@ private fun WatermarkEditorPanel(
             Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { watermarkType = "Texto" }.padding(12.dp)) {
                     Icon(Icons.Default.Description, contentDescription = "Texto", tint = Color.White, modifier = Modifier.size(32.dp))
-                    Text("Texto", color = Color.White)
+                    Text(tr("Texto"), color = Color.White)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { imagePicker.launch("image/*") }.padding(12.dp)) {
                     Icon(Icons.Default.PhotoLibrary, contentDescription = "Imagen", tint = Color.White, modifier = Modifier.size(32.dp))
-                    Text("Imagen", color = Color.White)
+                    Text(tr("Imagen"), color = Color.White)
                 }
             }
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                TextButton(onClick = onClose) { Text("Cerrar", color = Color.White) }
+                TextButton(onClick = onClose) { Text(tr("Cerrar"), color = Color.White) }
             }
         } else {
             // Editor toolbar
@@ -681,7 +681,7 @@ private fun WatermarkEditorPanel(
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Tamaño", color = Color.White, modifier = Modifier.width(70.dp))
+                            Text(tr("Tamaño"), color = Color.White, modifier = Modifier.width(70.dp))
                             Slider(
                                 value = fontSize,
                                 onValueChange = { fontSize = it },
@@ -804,14 +804,14 @@ private fun WatermarkEditorPanel(
                 }
             }
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                TextButton(onClick = onClose) { Text("Cerrar", color = Color.White) }
+                TextButton(onClick = onClose) { Text(tr("Cerrar"), color = Color.White) }
                 TextButton(onClick = {
                     if (watermarkType == "Texto") {
                         onApplyText(watermarkText, fontName, fontSize * 3, watermarkColor, opacity.toInt(), rotation, cols.toInt(), rows.toInt())
                     } else if (imageUri != null) {
                         onApplyImage(imageUri!!, opacity.toInt(), rotation, cols.toInt(), rows.toInt())
                     }
-                }) { Text("Aplicar", color = Color.White) }
+                }) { Text(tr("Aplicar"), color = Color.White) }
             }
         }
     }
@@ -836,7 +836,7 @@ private fun PdfSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Ajustes del PDF") },
+                title = { Text(tr("Ajustes del PDF")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
@@ -852,7 +852,7 @@ private fun PdfSettingsScreen(
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Text("Tamaño de la página", modifier = Modifier.weight(1f))
+                Text(tr("Tamaño de la página"), modifier = Modifier.weight(1f))
                 Box {
                     Button(onClick = { sizeMenuOpen = true }) { Text(selectedSize.name) }
                     DropdownMenu(expanded = sizeMenuOpen, onDismissRequest = { sizeMenuOpen = false }) {
@@ -866,35 +866,35 @@ private fun PdfSettingsScreen(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Text("Orientación de la página", modifier = Modifier.weight(1f))
+                Text(tr("Orientación de la página"), modifier = Modifier.weight(1f))
                 Box {
                     Button(onClick = { orientationMenuOpen = true }) {
                         Text(
                             when (selectedOrientation) {
-                                PdfGenerator.Orientation.Auto -> "Auto"
-                                PdfGenerator.Orientation.Vertical -> "Vertical"
-                                PdfGenerator.Orientation.Horizontal -> "Horizontal"
+                                PdfGenerator.Orientation.Auto -> tr("Auto")
+                                PdfGenerator.Orientation.Vertical -> tr("Vertical")
+                                PdfGenerator.Orientation.Horizontal -> tr("Horizontal")
                             }
                         )
                     }
                     DropdownMenu(expanded = orientationMenuOpen, onDismissRequest = { orientationMenuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text("Vertical") },
+                            text = { Text(tr("Vertical")) },
                             onClick = { selectedOrientation = PdfGenerator.Orientation.Vertical; orientationMenuOpen = false }
                         )
                         DropdownMenuItem(
-                            text = { Text("Horizontal") },
+                            text = { Text(tr("Horizontal")) },
                             onClick = { selectedOrientation = PdfGenerator.Orientation.Horizontal; orientationMenuOpen = false }
                         )
                         DropdownMenuItem(
-                            text = { Text("Auto") },
+                            text = { Text(tr("Auto")) },
                             onClick = { selectedOrientation = PdfGenerator.Orientation.Auto; orientationMenuOpen = false }
                         )
                     }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Text("Escala de la imagen", modifier = Modifier.weight(1f))
+                Text(tr("Escala de la imagen"), modifier = Modifier.weight(1f))
                 Box {
                     Button(onClick = { scaleMenuOpen = true }) {
                         Text(
@@ -906,11 +906,11 @@ private fun PdfSettingsScreen(
                     }
                     DropdownMenu(expanded = scaleMenuOpen, onDismissRequest = { scaleMenuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text("Adaptar a anchura o altura") },
+                            text = { Text(tr("Adaptar a anchura o altura")) },
                             onClick = { selectedScale = PdfGenerator.ScaleMode.FitWidthOrHeight; scaleMenuOpen = false }
                         )
                         DropdownMenuItem(
-                            text = { Text("Adaptar a página entera") },
+                            text = { Text(tr("Adaptar a página entera")) },
                             onClick = { selectedScale = PdfGenerator.ScaleMode.FitPage; scaleMenuOpen = false }
                         )
                     }

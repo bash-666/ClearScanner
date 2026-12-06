@@ -118,7 +118,7 @@ fun EdgeAdjustScreen(
                             }
                         } else {
                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                                android.widget.Toast.makeText(context, "No se detectó el borde, ajústalo a mano", android.widget.Toast.LENGTH_SHORT).show()
+                                android.widget.Toast.makeText(context, tr("No se detectó el borde, ajústalo a mano"), android.widget.Toast.LENGTH_SHORT).show()
                             }
                         }
                     } catch (e: Exception) {}
@@ -182,7 +182,7 @@ fun EdgeAdjustScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Ajuste del borde") },
+                title = { Text(tr("Ajuste del borde")) },
                 navigationIcon = {
                     IconButton(onClick = onCancel) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
@@ -216,7 +216,7 @@ fun EdgeAdjustScreen(
                                     }
                                 } else {
                                     withContext(Dispatchers.Main) {
-                                        android.widget.Toast.makeText(context, "No se detectó el borde, ajústalo a mano", android.widget.Toast.LENGTH_SHORT).show()
+                                        android.widget.Toast.makeText(context, tr("No se detectó el borde, ajústalo a mano"), android.widget.Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             } catch (e: Exception) {}
@@ -246,7 +246,7 @@ fun EdgeAdjustScreen(
         ) {
             val bmp = bitmap
             if (bmp == null) {
-                Text("No se pudo cargar la imagen", color = Color.White)
+                Text(tr("No se pudo cargar la imagen"), color = Color.White)
             } else {
                 Box(
                     modifier = Modifier

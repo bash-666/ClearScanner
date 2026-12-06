@@ -129,19 +129,19 @@ fun SaveToStorageScreen(
 
     fun doSave() {
         if (folderUri.isBlank()) {
-            Toast.makeText(context, "Elige primero una carpeta con el botón …", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Elige primero una carpeta con el botón …"), Toast.LENGTH_SHORT).show()
             return
         }
         if (fileName.isBlank()) {
-            Toast.makeText(context, "Escribe un nombre de archivo", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Escribe un nombre de archivo"), Toast.LENGTH_SHORT).show()
             return
         }
         if (format == "pdf" && passwordOn && password.isBlank()) {
-            Toast.makeText(context, "Escribe la contraseña o quita la casilla", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Escribe la contraseña o quita la casilla"), Toast.LENGTH_SHORT).show()
             return
         }
         if (pageFiles.isEmpty()) {
-            Toast.makeText(context, "El documento no tiene páginas", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("El documento no tiene páginas"), Toast.LENGTH_SHORT).show()
             return
         }
         isSaving = true
@@ -216,7 +216,7 @@ fun SaveToStorageScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Guardar en almacenamiento") },
+                title = { Text(tr("Guardar en almacenamiento")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
@@ -249,7 +249,7 @@ fun SaveToStorageScreen(
                 }
             }
             Column {
-                Text("Nombre de archivo:")
+                Text(tr("Nombre de archivo:"))
                 Spacer(Modifier.height(4.dp))
                 OutlinedTextField(
                     value = fileName,
@@ -301,7 +301,7 @@ fun SaveToStorageScreen(
                 )
             }
             Column {
-                Text("Carpeta de almacenamiento:")
+                Text(tr("Carpeta de almacenamiento:"))
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -317,18 +317,18 @@ fun SaveToStorageScreen(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = overwrite, onCheckedChange = { overwrite = it })
-                Text("Sobrescribir el archivo existente")
+                Text(tr("Sobrescribir el archivo existente"))
             }
             if (isSaving) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                Text("Guardando…")
+                Text(tr("Guardando…"))
             }
             Button(
                 onClick = { doSave() },
                 enabled = !isSaving,
                 modifier = Modifier.fillMaxWidth().height(56.dp)
             ) {
-                Text("Guardar en almacenamiento")
+                Text(tr("Guardar en almacenamiento"))
             }
         }
     }

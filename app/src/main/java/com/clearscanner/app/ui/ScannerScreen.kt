@@ -192,6 +192,7 @@ fun ScannerApp() {
     // se respeta lo que elija el usuario.
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
+            cleanTempFiles(context)
             try {
                 val info = queryBackCameraInfo(context)
                 val max = info.maxJpeg
@@ -254,7 +255,7 @@ fun ScannerApp() {
                         (context as? android.app.Activity)?.finish()
                     } else {
                         lastBackPressMs = now
-                        Toast.makeText(context, "Pulsa de nuevo para salir", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, tr("Pulsa de nuevo para salir"), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -326,7 +327,7 @@ fun ScannerApp() {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: Exception) {
-            Toast.makeText(context, "No se pudo abrir el enlace", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("No se pudo abrir el enlace"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -460,7 +461,7 @@ fun ScannerApp() {
 
     fun saveDocument() {
         if (pages.isEmpty()) {
-            Toast.makeText(context, "Agrega al menos una página", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Agrega al menos una página"), Toast.LENGTH_SHORT).show()
             return
         }
         isProcessing = true
@@ -505,7 +506,7 @@ fun ScannerApp() {
                         } else {
                             saveTargetDoc = null
                             screen = Screen.DocumentDetail
-                            Toast.makeText(context, "Página agregada al documento", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, tr("Página agregada al documento"), Toast.LENGTH_SHORT).show()
                         }
                     }
                     return@launch
@@ -568,7 +569,7 @@ fun ScannerApp() {
             withContext(Dispatchers.Main) {
                 isProcessing = false
                 if (added.isEmpty()) {
-                    Toast.makeText(context, "No se pudieron importar las imágenes", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("No se pudieron importar las imágenes"), Toast.LENGTH_SHORT).show()
                 } else if (screen == Screen.DocumentDetail && selectedDocument != null) {
                     // Import into the open document: first image goes through
                     // Ajuste del borde and then the filters (Edit); the rest
@@ -654,7 +655,7 @@ fun ScannerApp() {
                 pendingSystemCaptureFile = file
                 systemCameraLauncher.launch(uri)
             } catch (e: Exception) {
-                Toast.makeText(context, "No se pudo abrir la cámara del sistema, usando la de la app", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("No se pudo abrir la cámara del sistema, usando la de la app"), Toast.LENGTH_SHORT).show()
                 screen = Screen.Camera
             }
         } else {
@@ -750,7 +751,7 @@ fun ScannerApp() {
                     pages.clear()
                     pages.addAll(newPages)
                     isProcessing = false
-                    Toast.makeText(context, "Recorte aplicado", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("Recorte aplicado"), Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
@@ -773,7 +774,7 @@ fun ScannerApp() {
                 bmp.recycle()
                 withContext(Dispatchers.Main) {
                     pages.add(out)
-                    Toast.makeText(context, "Página en blanco insertada", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("Página en blanco insertada"), Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
@@ -785,7 +786,7 @@ fun ScannerApp() {
 
     fun runOcrForDocument(doc: ScanDocument) {
         if (!appSettings.aiOcrEnabled) {
-            Toast.makeText(context, "OCR apagado (actívalo en Herramientas IA)", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, tr("OCR apagado (actívalo en Herramientas IA)"), Toast.LENGTH_LONG).show()
             return
         }
         isProcessing = true
@@ -812,7 +813,7 @@ fun ScannerApp() {
                 withContext(Dispatchers.Main) {
                     isProcessing = false
                     showOcrProgress = false
-                    Toast.makeText(context, "No se pudo leer el texto. Inténtalo de nuevo.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, tr("No se pudo leer el texto. Inténtalo de nuevo."), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -820,7 +821,7 @@ fun ScannerApp() {
 
     fun runOcrForPages() {
         if (!appSettings.aiOcrEnabled) {
-            Toast.makeText(context, "OCR apagado (actívalo en Herramientas IA)", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, tr("OCR apagado (actívalo en Herramientas IA)"), Toast.LENGTH_LONG).show()
             return
         }
         if (pages.isEmpty()) return
@@ -843,7 +844,7 @@ fun ScannerApp() {
                 withContext(Dispatchers.Main) {
                     isProcessing = false
                     showOcrProgress = false
-                    Toast.makeText(context, "No se pudo leer el texto. Inténtalo de nuevo.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, tr("No se pudo leer el texto. Inténtalo de nuevo."), Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -869,9 +870,9 @@ fun ScannerApp() {
         selectionMode = false
         refresh()
         if (moved > 0) {
-            Toast.makeText(context, "Movido a la papelera", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Movido a la papelera"), Toast.LENGTH_SHORT).show()
         } else {
-            Toast.makeText(context, "No se pudo mover a la papelera", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, tr("No se pudo mover a la papelera"), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -975,7 +976,7 @@ fun ScannerApp() {
                     resolver.update(uri, values, null, null)
                 }
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "Guardado en el álbum", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("Guardado en el álbum"), Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
@@ -991,14 +992,14 @@ fun ScannerApp() {
         try {
             val dest = File(doc.dir.parentFile, clean)
             if (dest.exists()) {
-                Toast.makeText(context, "Ya existe un documento con ese nombre", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("Ya existe un documento con ese nombre"), Toast.LENGTH_SHORT).show()
                 return
             }
             if (doc.dir.renameTo(dest)) {
                 refresh()
-                Toast.makeText(context, "Nombre cambiado", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("Nombre cambiado"), Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(context, "No se pudo renombrar", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("No se pudo renombrar"), Toast.LENGTH_SHORT).show()
             }
         } catch (e: Exception) {
             Toast.makeText(context, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
@@ -1009,14 +1010,14 @@ fun ScannerApp() {
         try {
             val dest = File(destFolder, doc.dir.name)
             if (dest.exists()) {
-                Toast.makeText(context, "Ya existe en esa carpeta", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("Ya existe en esa carpeta"), Toast.LENGTH_SHORT).show()
                 return
             }
             if (doc.dir.renameTo(dest)) {
                 refresh()
-                Toast.makeText(context, "Movido", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("Movido"), Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(context, "No se pudo mover", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, tr("No se pudo mover"), Toast.LENGTH_SHORT).show()
             }
         } catch (e: Exception) {
             Toast.makeText(context, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
@@ -1037,7 +1038,7 @@ fun ScannerApp() {
                 ?.sortedBy { it.name } ?: emptyList()
             val pdfFile = File(doc.dir, "output.pdf")
             PdfGenerator.createPdf(pagesNow, pdfFile)
-            Toast.makeText(context, "Página en blanco insertada", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Página en blanco insertada"), Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             Toast.makeText(context, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
         }
@@ -1068,7 +1069,7 @@ fun ScannerApp() {
                     withContext(Dispatchers.Main) {
                         refresh()
                         selectedDocument = documents.firstOrNull { it.dir.absolutePath == settingsDoc.dir.absolutePath }
-                        Toast.makeText(context, "PDF actualizado", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, tr("PDF actualizado"), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -1079,12 +1080,12 @@ fun ScannerApp() {
         var newName by remember { mutableStateOf(renameTarget!!.name) }
         AlertDialog(
             onDismissRequest = { renameTarget = null },
-            title = { Text("Cambiar nombre") },
+            title = { Text(tr("Cambiar nombre")) },
             text = {
                 OutlinedTextField(
                     value = newName,
                     onValueChange = { newName = it },
-                    label = { Text("Nombre") },
+                    label = { Text(tr("Nombre")) },
                     singleLine = true
                 )
             },
@@ -1092,10 +1093,10 @@ fun ScannerApp() {
                 TextButton(onClick = {
                     renameDocument(renameTarget!!, newName)
                     renameTarget = null
-                }) { Text("Guardar") }
+                }) { Text(tr("Guardar")) }
             },
             dismissButton = {
-                TextButton(onClick = { renameTarget = null }) { Text("Cancelar") }
+                TextButton(onClick = { renameTarget = null }) { Text(tr("Cancelar")) }
             }
         )
     }
@@ -1107,11 +1108,11 @@ fun ScannerApp() {
         }
         AlertDialog(
             onDismissRequest = { moveTarget = null },
-            title = { Text("Mover a carpeta") },
+            title = { Text(tr("Mover a carpeta")) },
             text = {
                 Column {
                     if (folders.isEmpty()) {
-                        Text("No hay carpetas. Crea una con Nueva carpeta.")
+                        Text(tr("No hay carpetas. Crea una con Nueva carpeta."))
                     } else {
                         folders.forEach { folder ->
                             TextButton(onClick = {
@@ -1122,14 +1123,14 @@ fun ScannerApp() {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { moveTarget = null }) { Text("Cerrar") } }
+            confirmButton = { TextButton(onClick = { moveTarget = null }) { Text(tr("Cerrar")) } }
         )
     }
 
     if (showSortDialog) {
         AlertDialog(
             onDismissRequest = { showSortDialog = false },
-            title = { Text("Ordenar documentos por") },
+            title = { Text(tr("Ordenar documentos por")) },
             text = {
                 Column {
                     SortMode.entries.forEach { mode ->
@@ -1148,7 +1149,7 @@ fun ScannerApp() {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showSortDialog = false }) { Text("Cerrar") } }
+            confirmButton = { TextButton(onClick = { showSortDialog = false }) { Text(tr("Cerrar")) } }
         )
     }
 
@@ -1156,12 +1157,12 @@ fun ScannerApp() {
     if (showNewFolderDialog) {
         AlertDialog(
             onDismissRequest = { showNewFolderDialog = false },
-            title = { Text("Nueva carpeta") },
+            title = { Text(tr("Nueva carpeta")) },
             text = {
                 OutlinedTextField(
                     value = folderName,
                     onValueChange = { folderName = it },
-                    label = { Text("Nombre de la carpeta") },
+                    label = { Text(tr("Nombre de la carpeta")) },
                     singleLine = true
                 )
             },
@@ -1175,10 +1176,10 @@ fun ScannerApp() {
                     }
                     folderName = ""
                     showNewFolderDialog = false
-                }) { Text("Crear") }
+                }) { Text(tr("Crear")) }
             },
             dismissButton = {
-                TextButton(onClick = { folderName = ""; showNewFolderDialog = false }) { Text("Cancelar") }
+                TextButton(onClick = { folderName = ""; showNewFolderDialog = false }) { Text(tr("Cancelar")) }
             }
         )
     }
@@ -1186,7 +1187,7 @@ fun ScannerApp() {
     if (showOcrProgress) {
         AlertDialog(
             onDismissRequest = { },
-            title = { Text("Extrayendo texto…") },
+            title = { Text(tr("Extrayendo texto…")) },
             text = {
                 Column {
                     LinearProgressIndicator(
@@ -1216,10 +1217,10 @@ fun ScannerApp() {
             confirmButton = {
                 TextButton(onClick = {
                     shareText(ocrText, ocrTitle)
-                }) { Text("Compartir") }
+                }) { Text(tr("Compartir")) }
             },
             dismissButton = {
-                TextButton(onClick = { showOcrDialog = false }) { Text("Cerrar") }
+                TextButton(onClick = { showOcrDialog = false }) { Text(tr("Cerrar")) }
             }
         )
     }
@@ -1235,7 +1236,7 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 2.0.8",
+                        "Versión 2.0.9",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
@@ -1276,7 +1277,7 @@ fun ScannerApp() {
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            placeholder = { Text("Buscar...") },
+                            placeholder = { Text(tr("Buscar...")) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -1329,7 +1330,7 @@ fun ScannerApp() {
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Ordenar") },
+                                    text = { Text(tr("Ordenar")) },
                                     leadingIcon = { Icon(Icons.Default.Menu, contentDescription = null) },
                                     onClick = {
                                         showSortDialog = true
@@ -1337,7 +1338,7 @@ fun ScannerApp() {
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Importar PDF") },
+                                    text = { Text(tr("Importar PDF")) },
                                     leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) },
                                     onClick = {
                                         importPdfLauncher.launch(arrayOf("application/pdf"))
@@ -1345,7 +1346,7 @@ fun ScannerApp() {
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Importar imágenes") },
+                                    text = { Text(tr("Importar imágenes")) },
                                     leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null) },
                                     onClick = {
                                         importImagesLauncher.launch(arrayOf("image/*"))
@@ -1353,7 +1354,7 @@ fun ScannerApp() {
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Nueva carpeta") },
+                                    text = { Text(tr("Nueva carpeta")) },
                                     leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) },
                                     onClick = {
                                         showNewFolderDialog = true
@@ -1361,7 +1362,7 @@ fun ScannerApp() {
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Insertar página en blanco") },
+                                    text = { Text(tr("Insertar página en blanco")) },
                                     leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
                                     onClick = {
                                         pages.clear()
@@ -1392,12 +1393,12 @@ fun ScannerApp() {
                         }) {
                             Icon(Icons.Default.Delete, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
-                            Text("Eliminar")
+                            Text(tr("Eliminar"))
                         }
                         OutlinedButton(onClick = {
                             selectionMode = false
                             selected.clear()
-                        }) { Text("Cancelar") }
+                        }) { Text(tr("Cancelar")) }
                     }
                 } else {
                     Row(
@@ -1410,7 +1411,7 @@ fun ScannerApp() {
                         ) {
                             Icon(Icons.Default.PhotoLibrary, contentDescription = "Importar imágenes")
                             Spacer(Modifier.width(8.dp))
-                            Text("Importar")
+                            Text(tr("Importar"))
                         }
                         Spacer(Modifier.width(8.dp))
                         Button(
@@ -1422,7 +1423,7 @@ fun ScannerApp() {
                         ) {
                             Icon(Icons.Default.CameraAlt, contentDescription = "Escanear")
                             Spacer(Modifier.width(8.dp))
-                            Text("Escanear")
+                            Text(tr("Escanear"))
                         }
                     }
                 }
@@ -1610,7 +1611,7 @@ fun ScannerApp() {
                         if (dest.exists()) dest.deleteRecursively()
                         file.renameTo(dest)
                         refresh()
-                        Toast.makeText(context, "Restaurado", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, tr("Restaurado"), Toast.LENGTH_SHORT).show()
                     },
                     onDeleteForever = { refresh() },
                     onEmptyTrash = { refresh() }
@@ -1620,7 +1621,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "2.0.8", onBack = { screen = Screen.Home })
+                AboutScreen(version = "2.0.9", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument
@@ -1670,7 +1671,7 @@ fun ScannerApp() {
                             }
                             refresh()
                             selectedDocument = documents.firstOrNull { it.dir.absolutePath == doc.dir.absolutePath }
-                            Toast.makeText(context, "Páginas eliminadas", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, tr("Páginas eliminadas"), Toast.LENGTH_SHORT).show()
                         },
                         onPdfSettings = { pdfSettingsDoc = doc }
                     )
@@ -1772,7 +1773,7 @@ private fun PdfSettingsDialog(
     var sizeMenuOpen by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Ajustes del PDF") },
+        title = { Text(tr("Ajustes del PDF")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Tamaño de página", style = MaterialTheme.typography.labelMedium)
@@ -1824,11 +1825,11 @@ private fun PdfSettingsDialog(
         },
         confirmButton = {
             TextButton(onClick = { onApply(selectedSize, selectedOrientation, selectedScale) }) {
-                Text("Aplicar")
+                Text(tr("Aplicar"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            TextButton(onClick = onDismiss) { Text(tr("Cancelar")) }
         }
     )
 }
@@ -1987,6 +1988,21 @@ private fun formatSize(bytes: Long): String {
         bytes >= 1024 -> String.format(Locale.getDefault(), "%.0f KB", bytes / 1024.0)
         else -> "$bytes B"
     }
+}
+
+// Borra los archivos temporales de sesiones anteriores. Cada escaneo
+// deja varios (captura, recorte, respaldo del filtro...) de 1-3 MB y
+// nunca se borraban, por eso la caché crecía sin parar. Se hace al
+// abrir la app, cuando no hay ningún flujo en curso.
+private fun cleanTempFiles(context: android.content.Context) {
+    try {
+        val cache = context.cacheDir ?: return
+        val prefixes = listOf("cropped_", "post_", "firma_", "wm_", "save_", "backup_")
+        cache.listFiles()?.forEach { f ->
+            if (!f.isDirectory && prefixes.any { f.name.startsWith(it) }) f.delete()
+        }
+        java.io.File(cache, "pages").listFiles()?.forEach { it.deleteRecursively() }
+    } catch (_: Exception) { }
 }
 
 private fun formatDate(ts: Long): String {
@@ -2222,19 +2238,19 @@ private fun ListDocRow(
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     if (doc.isFolder) {
-                        DropdownMenuItem(text = { Text("Abrir") }, leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) }, onClick = { menuOpen = false; onClick() })
-                        DropdownMenuItem(text = { Text("Cambiar nombre") }, leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }, onClick = { menuOpen = false; onRename() })
-                        DropdownMenuItem(text = { Text("Eliminar") }, leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) }, onClick = { menuOpen = false; onDelete() })
+                        DropdownMenuItem(text = { Text(tr("Abrir")) }, leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) }, onClick = { menuOpen = false; onClick() })
+                        DropdownMenuItem(text = { Text(tr("Cambiar nombre")) }, leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }, onClick = { menuOpen = false; onRename() })
+                        DropdownMenuItem(text = { Text(tr("Eliminar")) }, leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) }, onClick = { menuOpen = false; onDelete() })
                     } else {
-                        DropdownMenuItem(text = { Text("Vista previa de PDF") }, leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) }, onClick = { menuOpen = false; onPreview() })
-                        DropdownMenuItem(text = { Text("Compartir") }, leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) }, onClick = { menuOpen = false; onShare() })
-                        DropdownMenuItem(text = { Text("Enviar correo") }, leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) }, onClick = { menuOpen = false; onEmail() })
-                        DropdownMenuItem(text = { Text("Imprimir") }, leadingIcon = { Icon(Icons.Default.Print, contentDescription = null) }, onClick = { menuOpen = false; onPrint() })
-                        DropdownMenuItem(text = { Text("Guardar en el álbum") }, leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null) }, onClick = { menuOpen = false; onSaveAlbum() })
-                        DropdownMenuItem(text = { Text("Guardar en almacenamiento") }, leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) }, onClick = { menuOpen = false; onSaveStorage() })
-                        DropdownMenuItem(text = { Text("Cambiar nombre") }, leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }, onClick = { menuOpen = false; onRename() })
-                        DropdownMenuItem(text = { Text("Mover") }, leadingIcon = { Icon(Icons.Default.ArrowForward, contentDescription = null) }, onClick = { menuOpen = false; onMove() })
-                        DropdownMenuItem(text = { Text("Eliminar") }, leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) }, onClick = { menuOpen = false; onDelete() })
+                        DropdownMenuItem(text = { Text(tr("Vista previa de PDF")) }, leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) }, onClick = { menuOpen = false; onPreview() })
+                        DropdownMenuItem(text = { Text(tr("Compartir")) }, leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) }, onClick = { menuOpen = false; onShare() })
+                        DropdownMenuItem(text = { Text(tr("Enviar correo")) }, leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) }, onClick = { menuOpen = false; onEmail() })
+                        DropdownMenuItem(text = { Text(tr("Imprimir")) }, leadingIcon = { Icon(Icons.Default.Print, contentDescription = null) }, onClick = { menuOpen = false; onPrint() })
+                        DropdownMenuItem(text = { Text(tr("Guardar en el álbum")) }, leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null) }, onClick = { menuOpen = false; onSaveAlbum() })
+                        DropdownMenuItem(text = { Text(tr("Guardar en almacenamiento")) }, leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) }, onClick = { menuOpen = false; onSaveStorage() })
+                        DropdownMenuItem(text = { Text(tr("Cambiar nombre")) }, leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }, onClick = { menuOpen = false; onRename() })
+                        DropdownMenuItem(text = { Text(tr("Mover")) }, leadingIcon = { Icon(Icons.Default.ArrowForward, contentDescription = null) }, onClick = { menuOpen = false; onMove() })
+                        DropdownMenuItem(text = { Text(tr("Eliminar")) }, leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) }, onClick = { menuOpen = false; onDelete() })
                     }
                 }
             }
@@ -2347,7 +2363,7 @@ private fun EditScreen(
                         FileOutputStream(out).use { resultBitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }
                         withContext(Dispatchers.Main) {
                             showEraser = false
-                            Toast.makeText(context, "Borrador aplicado", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, tr("Borrador aplicado"), Toast.LENGTH_SHORT).show()
                         }
                     } catch (e: Exception) {
                         withContext(Dispatchers.Main) {
@@ -2495,13 +2511,13 @@ private fun EditScreen(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            OutlinedButton(onClick = onOcr, enabled = !isProcessing) { Text("Extraer texto") }
-            OutlinedButton(onClick = onAddPhoto) { Text("Agregar foto") }
-            OutlinedButton(onClick = onImport) { Text("Importar") }
-            OutlinedButton(onClick = onInsertBlank) { Text("Página en blanco") }
-            OutlinedButton(onClick = onRemoveLast) { Text("Quitar última") }
-            OutlinedButton(onClick = onAutoCrop, enabled = !isProcessing) { Text("Recorte automático") }
-            OutlinedButton(onClick = onBack) { Text("Descartar") }
+            OutlinedButton(onClick = onOcr, enabled = !isProcessing) { Text(tr("Extraer texto")) }
+            OutlinedButton(onClick = onAddPhoto) { Text(tr("Agregar foto")) }
+            OutlinedButton(onClick = onImport) { Text(tr("Importar")) }
+            OutlinedButton(onClick = onInsertBlank) { Text(tr("Página en blanco")) }
+            OutlinedButton(onClick = onRemoveLast) { Text(tr("Quitar última")) }
+            OutlinedButton(onClick = onAutoCrop, enabled = !isProcessing) { Text(tr("Recorte automático")) }
+            OutlinedButton(onClick = onBack) { Text(tr("Descartar")) }
         }
 
         if (isProcessing) {
@@ -2836,7 +2852,7 @@ private fun CameraScreen(
 
     LaunchedEffect(autoCapture) {
         if (autoCapture) {
-            Toast.makeText(context, "Captura automática Activado", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Captura automática Activado"), Toast.LENGTH_SHORT).show()
             while (autoCapture) {
                 // Cuenta atrás para colocar la hoja. El enfoque se hace AL
                 // FINAL, justo antes de disparar: antes se enfocaba al
@@ -2863,7 +2879,7 @@ private fun CameraScreen(
     if (showSettings) {
         AlertDialog(
             onDismissRequest = { showSettings = false },
-            title = { Text("Resolución") },
+            title = { Text(tr("Resolución")) },
             text = {
                 Column(modifier = Modifier.height(420.dp).verticalScroll(rememberScrollState())) {
                     Text(
@@ -2892,7 +2908,7 @@ private fun CameraScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Cancelar") } }
+            confirmButton = { TextButton(onClick = { showSettings = false }) { Text(tr("Cancelar")) } }
         )
     }
 
@@ -2994,7 +3010,7 @@ private fun CameraScreen(
                     android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 }
                 if (orientationLocked) {
-                    Toast.makeText(context, "Modo vertical activado", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("Modo vertical activado"), Toast.LENGTH_SHORT).show()
                 }
             }) {
                 Icon(Icons.Default.ScreenRotation, contentDescription = "Bloqueo de orientación", tint = if (orientationLocked) ComposeColor(0xFF00ABA9) else ComposeColor.White)
@@ -3002,7 +3018,7 @@ private fun CameraScreen(
             IconButton(onClick = {
                 autoCapture = !autoCapture
                 if (!autoCapture) {
-                    Toast.makeText(context, "Captura automática Desactivado", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("Captura automática Desactivado"), Toast.LENGTH_SHORT).show()
                 }
             }) {
                 Icon(Icons.Default.CameraAlt, contentDescription = "Captura automática", tint = if (autoCapture) ComposeColor(0xFF00ABA9) else ComposeColor.White)
@@ -3056,7 +3072,7 @@ private fun CameraScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = onBack) {
-                    Text("Cancelar", color = ComposeColor.White)
+                    Text(tr("Cancelar"), color = ComposeColor.White)
                 }
                 if (captureMode == "Lotes" && batchCount > 0) {
                     TextButton(onClick = {
@@ -3179,7 +3195,7 @@ private fun DocumentDetailScreen(
                         }
                         DropdownMenu(expanded = topMenuOpen, onDismissRequest = { topMenuOpen = false }) {
                             DropdownMenuItem(
-                                text = { Text("Seleccionar") },
+                                text = { Text(tr("Seleccionar")) },
                                 leadingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
                                 onClick = {
                                     topMenuOpen = false
@@ -3188,7 +3204,7 @@ private fun DocumentDetailScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Ordenar") },
+                                text = { Text(tr("Ordenar")) },
                                 leadingIcon = { Icon(Icons.Default.Menu, contentDescription = null) },
                                 onClick = {
                                     topMenuOpen = false
@@ -3201,27 +3217,27 @@ private fun DocumentDetailScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Importar PDF") },
+                                text = { Text(tr("Importar PDF")) },
                                 leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) },
                                 onClick = { topMenuOpen = false; onImportPdf() }
                             )
                             DropdownMenuItem(
-                                text = { Text("Importar imágenes") },
+                                text = { Text(tr("Importar imágenes")) },
                                 leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null) },
                                 onClick = { topMenuOpen = false; onImportImages() }
                             )
                             DropdownMenuItem(
-                                text = { Text("Insertar una página en blanco") },
+                                text = { Text(tr("Insertar una página en blanco")) },
                                 leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
                                 onClick = { topMenuOpen = false; onInsertBlank() }
                             )
                             DropdownMenuItem(
-                                text = { Text("Cambiar nombre") },
+                                text = { Text(tr("Cambiar nombre")) },
                                 leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                                 onClick = { topMenuOpen = false; onRename() }
                             )
                             DropdownMenuItem(
-                                text = { Text("Ajustes del PDF") },
+                                text = { Text(tr("Ajustes del PDF")) },
                                 leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) },
                                 onClick = {
                                     topMenuOpen = false
@@ -3249,7 +3265,7 @@ private fun DocumentDetailScreen(
                     IconButton(onClick = onShare) {
                         Icon(Icons.Default.Share, contentDescription = "Compartir")
                     }
-                    Text("Compartir", style = MaterialTheme.typography.labelSmall)
+                    Text(tr("Compartir"), style = MaterialTheme.typography.labelSmall)
                 }
                 Box {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -3260,22 +3276,22 @@ private fun DocumentDetailScreen(
                     }
                     DropdownMenu(expanded = bottomMenuOpen, onDismissRequest = { bottomMenuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text("Enviar correo") },
+                            text = { Text(tr("Enviar correo")) },
                             leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
                             onClick = { bottomMenuOpen = false; onEmail() }
                         )
                         DropdownMenuItem(
-                            text = { Text("Imprimir") },
+                            text = { Text(tr("Imprimir")) },
                             leadingIcon = { Icon(Icons.Default.Print, contentDescription = null) },
                             onClick = { bottomMenuOpen = false; onPrint() }
                         )
                         DropdownMenuItem(
-                            text = { Text("Guardar en el álbum") },
+                            text = { Text(tr("Guardar en el álbum")) },
                             leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null) },
                             onClick = { bottomMenuOpen = false; onSaveAlbum() }
                         )
                         DropdownMenuItem(
-                            text = { Text("Guardar en almacenamiento") },
+                            text = { Text(tr("Guardar en almacenamiento")) },
                             leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) },
                             onClick = { bottomMenuOpen = false; onSaveStorage() }
                         )
@@ -3286,7 +3302,7 @@ private fun DocumentDetailScreen(
     ) { padding ->
         if (pageFiles.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("Sin páginas")
+                Text(tr("Sin páginas"))
             }
         } else {
             androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
@@ -3428,7 +3444,7 @@ private fun PdfViewerScreen(
                 OutlinedTextField(
                     value = noteText,
                     onValueChange = { noteText = it },
-                    label = { Text("Escribe tu nota") },
+                    label = { Text(tr("Escribe tu nota")) },
                     modifier = Modifier.fillMaxWidth().height(180.dp),
                     minLines = 4
                 )
@@ -3439,21 +3455,21 @@ private fun PdfViewerScreen(
                         val f = noteFile(currentPage)
                         if (noteText.isBlank()) f.delete() else f.writeText(noteText)
                         noteVersion++
-                        Toast.makeText(context, "Nota guardada", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, tr("Nota guardada"), Toast.LENGTH_SHORT).show()
                     } catch (e: Exception) {
                         Toast.makeText(context, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
                     }
                     showNoteDialog = false
-                }) { Text("Guardar") }
+                }) { Text(tr("Guardar")) }
             },
-            dismissButton = { TextButton(onClick = { showNoteDialog = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { showNoteDialog = false }) { Text(tr("Cancelar")) } }
         )
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("<Sin título>") },
+                title = { Text(tr("<Sin título>")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
@@ -3476,12 +3492,12 @@ private fun PdfViewerScreen(
                         }
                         DropdownMenu(expanded = topMenuOpen, onDismissRequest = { topMenuOpen = false }) {
                             DropdownMenuItem(
-                                text = { Text("Extraer texto (OCR)") },
+                                text = { Text(tr("Extraer texto (OCR)")) },
                                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                                 onClick = { topMenuOpen = false; onOcr() }
                             )
                             DropdownMenuItem(
-                                text = { Text("Compartir") },
+                                text = { Text(tr("Compartir")) },
                                 leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
                                 onClick = { topMenuOpen = false; onShare() }
                             )
@@ -3530,7 +3546,7 @@ private fun PdfViewerScreen(
                     IconButton(onClick = onShare) {
                         Icon(Icons.Default.Share, contentDescription = "Compartir")
                     }
-                    Text("Compartir", style = MaterialTheme.typography.labelSmall)
+                    Text(tr("Compartir"), style = MaterialTheme.typography.labelSmall)
                 }
                 Box {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -3541,22 +3557,22 @@ private fun PdfViewerScreen(
                     }
                     DropdownMenu(expanded = bottomMenuOpen, onDismissRequest = { bottomMenuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text("Enviar correo") },
+                            text = { Text(tr("Enviar correo")) },
                             leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
                             onClick = { bottomMenuOpen = false; onEmail() }
                         )
                         DropdownMenuItem(
-                            text = { Text("Imprimir") },
+                            text = { Text(tr("Imprimir")) },
                             leadingIcon = { Icon(Icons.Default.Print, contentDescription = null) },
                             onClick = { bottomMenuOpen = false; onPrint() }
                         )
                         DropdownMenuItem(
-                            text = { Text("Guardar en el álbum") },
+                            text = { Text(tr("Guardar en el álbum")) },
                             leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null) },
                             onClick = { bottomMenuOpen = false; onSaveAlbum() }
                         )
                         DropdownMenuItem(
-                            text = { Text("Guardar en almacenamiento") },
+                            text = { Text(tr("Guardar en almacenamiento")) },
                             leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) },
                             onClick = { bottomMenuOpen = false; onSaveStorage() }
                         )
@@ -3568,7 +3584,7 @@ private fun PdfViewerScreen(
         Box(modifier = Modifier.fillMaxSize().padding(padding).background(androidx.compose.ui.graphics.Color.Black)) {
             if (pageFiles.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Sin páginas", color = androidx.compose.ui.graphics.Color.White)
+                    Text(tr("Sin páginas"), color = androidx.compose.ui.graphics.Color.White)
                 }
             } else {
                 val file = pageFiles[currentPage]
@@ -3775,18 +3791,18 @@ private fun EtiquetaScreen(
     if (showTextDialog) {
         AlertDialog(
             onDismissRequest = { showTextDialog = false },
-            title = { Text("Agregar texto") },
+            title = { Text(tr("Agregar texto")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
                         value = textStickerText,
                         onValueChange = { textStickerText = it },
-                        label = { Text("Texto") },
+                        label = { Text(tr("Texto")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Tamaño")
+                        Text(tr("Tamaño"))
                         Spacer(Modifier.width(8.dp))
                         Slider(
                             value = textStickerSize,
@@ -3806,19 +3822,19 @@ private fun EtiquetaScreen(
                         textStickerText = ""
                     }
                     showTextDialog = false
-                }) { Text("Agregar") }
+                }) { Text(tr("Agregar")) }
             },
-            dismissButton = { TextButton(onClick = { showTextDialog = false }) { Text("Cancelar") } }
+            dismissButton = { TextButton(onClick = { showTextDialog = false }) { Text(tr("Cancelar")) } }
         )
     }
 
     if (showScannedDialog) {
         AlertDialog(
             onDismissRequest = { showScannedDialog = false },
-            title = { Text("Imágenes digitalizadas") },
+            title = { Text(tr("Imágenes digitalizadas")) },
             text = {
                 if (scannedPages.isEmpty()) {
-                    Text("Aún no hay imágenes digitalizadas")
+                    Text(tr("Aún no hay imágenes digitalizadas"))
                 } else {
                     LazyColumn(modifier = Modifier.fillMaxWidth().height(360.dp)) {
                         items(scannedPages.size) { idx ->
@@ -3849,14 +3865,14 @@ private fun EtiquetaScreen(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showScannedDialog = false }) { Text("Cerrar") } }
+            confirmButton = { TextButton(onClick = { showScannedDialog = false }) { Text(tr("Cerrar")) } }
         )
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Etiqueta") },
+                title = { Text(tr("Etiqueta")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
@@ -3882,7 +3898,7 @@ private fun EtiquetaScreen(
                                 if (finalBmp !== bmp) finalBmp.recycle()
                                 if (withStrokes !== bmp && withStrokes !== finalBmp) withStrokes.recycle()
                                 withContext(Dispatchers.Main) {
-                                    Toast.makeText(context, "Guardado", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, tr("Guardado"), Toast.LENGTH_SHORT).show()
                                     onDone()
                                 }
                             } catch (e: Exception) {
@@ -3910,7 +3926,7 @@ private fun EtiquetaScreen(
                         }
                         DropdownMenu(expanded = showPlusMenu, onDismissRequest = { showPlusMenu = false }) {
                             DropdownMenuItem(
-                                text = { Text("Imágenes digitalizadas") },
+                                text = { Text(tr("Imágenes digitalizadas")) },
                                 leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) },
                                 onClick = {
                                     showPlusMenu = false
@@ -3918,7 +3934,7 @@ private fun EtiquetaScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Crear firma") },
+                                text = { Text(tr("Crear firma")) },
                                 leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                                 onClick = {
                                     showPlusMenu = false
@@ -3926,7 +3942,7 @@ private fun EtiquetaScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Escanea tu firma") },
+                                text = { Text(tr("Escanea tu firma")) },
                                 leadingIcon = { Icon(Icons.Default.CameraAlt, contentDescription = null) },
                                 onClick = {
                                     showPlusMenu = false
@@ -3934,7 +3950,7 @@ private fun EtiquetaScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Imagen") },
+                                text = { Text(tr("Imagen")) },
                                 leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null) },
                                 onClick = {
                                     showPlusMenu = false
@@ -3942,7 +3958,7 @@ private fun EtiquetaScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Texto") },
+                                text = { Text(tr("Texto")) },
                                 leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) },
                                 onClick = {
                                     showPlusMenu = false
@@ -3963,7 +3979,7 @@ private fun EtiquetaScreen(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Tamaño", color = androidx.compose.ui.graphics.Color.White)
+                    Text(tr("Tamaño"), color = androidx.compose.ui.graphics.Color.White)
                     Spacer(Modifier.width(8.dp))
                     Slider(
                         value = penSize,
@@ -3997,7 +4013,7 @@ private fun EtiquetaScreen(
                                     FileOutputStream(pageFile).use { finalBmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
                                     if (finalBmp !== bmp) finalBmp.recycle()
                                     withContext(Dispatchers.Main) {
-                                        Toast.makeText(context, "Guardado", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, tr("Guardado"), Toast.LENGTH_SHORT).show()
                                         onDone()
                                     }
                                 } catch (e: Exception) {}
@@ -4044,7 +4060,7 @@ private fun EtiquetaScreen(
             val bmp = bitmap
             if (bmp == null) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Sin imagen")
+                    Text(tr("Sin imagen"))
                 }
             } else {
                 Box(modifier = Modifier.fillMaxSize().onSizeChanged { imageSize = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) }) {

@@ -179,7 +179,7 @@ fun AiToolsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Herramientas IA") },
+                title = { Text(tr("Herramientas IA")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")

@@ -140,7 +140,7 @@ private fun <T> RadioDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("CANCELAR") }
+            TextButton(onClick = onDismiss) { Text(tr("CANCELAR")) }
         }
     )
 }
@@ -173,6 +173,7 @@ fun SettingsScreen(
     var emailTo by remember { mutableStateOf(settings.defaultEmailTo) }
     var emailSubject by remember { mutableStateOf(settings.defaultEmailSubject) }
     var ocrLanguage by remember { mutableStateOf(settings.ocrLanguage) }
+    var appLanguage by remember { mutableStateOf(settings.appLanguage) }
 
     var dialog by remember { mutableStateOf<String?>(null) }
     var showDocNameEditor by remember { mutableStateOf(false) }
@@ -182,7 +183,7 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Configuración") },
+                title = { Text(tr("Configuración")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
@@ -194,60 +195,76 @@ fun SettingsScreen(
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
         ) {
-            SectionTitle("Tema")
-            SettingRow("Elegir tema", theme) { dialog = "theme" }
+            SectionTitle(tr("Tema"))
+            SettingRow(tr("Elegir tema"), theme) { dialog = "theme" }
             Row(
                 modifier = Modifier.fillMaxWidth().clickable { dialog = "color" }.padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Color", modifier = Modifier.weight(1f))
+                Text(tr("Color"), modifier = Modifier.weight(1f))
                 Box(
                     modifier = Modifier.size(28.dp).background(Color(accent), CircleShape)
                 )
             }
             Divider()
 
-            SectionTitle("Escaneo")
+            SectionTitle(tr("Escaneo"))
             SettingCheckRow("Usar cámara customizada (para...)", customCamera) {
                 customCamera = it; settings.customCamera = it
             }
-            SettingRow("Motor de cámara", if (cameraEngine == "CameraX") "CameraX (recomendado – mejor calidad)" else "Camera1 (antiguo – mejor para dispositivos más antiguos)") { dialog = "engine" }
+            SettingRow(tr("Motor de cámara"), if (cameraEngine == "CameraX") "CameraX (recomendado – mejor calidad)" else "Camera1 (antiguo – mejor para dispositivos más antiguos)") { dialog = "engine" }
             SettingCheckRow("Usar cámara del sistema (la app de cámara del teléfono)", useSystemCamera) {
                 useSystemCamera = it; settings.useSystemCamera = it
             }
-            SettingRow("Información de cámara (qué APIs usa este teléfono)", "Ver log") { onOpenCameraInfo() }
-            SettingRow("Almacenamiento (qué ocupa espacio)", "Ver desglose") { onOpenStorage() }
+            SettingRow("Información de cámara (qué APIs usa este teléfono)", tr("Ver log")) { onOpenCameraInfo() }
+            SettingRow(tr("Almacenamiento (qué ocupa espacio)"), tr("Ver desglose")) { onOpenStorage() }
             SettingCheckRow("Sonido del obturador", shutterSound) {
                 shutterSound = it; settings.shutterSound = it
             }
-            SettingRow("Calidad de imagen", "$imageQuality · Compresión al guardar, no cambia el tamaño") { dialog = "quality" }
+            SettingRow(tr("Calidad de imagen"), "$imageQuality · Compresión al guardar, no cambia el tamaño") { dialog = "quality" }
             SettingCheckRow("Guardar la imagen escaneada a l...", saveScanned) {
                 saveScanned = it; settings.saveScannedImage = it
             }
-            SettingRow("Formato del nombre de archivo para gua...", "$fileNameFormat\nEjemplo: 12345.jpg") { dialog = "filename" }
+            SettingRow(tr("Formato del nombre de archivo para gua..."), "$fileNameFormat\nEjemplo: 12345.jpg") { dialog = "filename" }
 
             SectionTitle("PDF")
-            SettingRow("Nombre del documento", docName) { showDocNameEditor = true }
-            SettingRow("Tamaño de la página", pageSize) { dialog = "pagesize" }
-            SettingRow("Resolución", "$dpi DPI") { dialog = "dpi" }
-            SettingRow("Orientación de la página", orientation) { dialog = "orientation" }
-            SettingRow("Escala de la imagen", scaleMode) { dialog = "scale" }
+            SettingRow(tr("Nombre del documento"), docName) { showDocNameEditor = true }
+            SettingRow(tr("Tamaño de la página"), pageSize) { dialog = "pagesize" }
+            SettingRow(tr("Resolución"), "$dpi DPI") { dialog = "dpi" }
+            SettingRow(tr("Orientación de la página"), orientation) { dialog = "orientation" }
+            SettingRow(tr("Escala de la imagen"), scaleMode) { dialog = "scale" }
 
-            SectionTitle("Correo por defecto")
-            SettingRow("To", emailTo) { showEmailToEditor = true }
-            SettingRow("Subject", emailSubject) { showEmailSubjectEditor = true }
+            SectionTitle(tr("Correo por defecto"))
+            SettingRow(tr("To"), emailTo) { showEmailToEditor = true }
+            SettingRow(tr("Subject"), emailSubject) { showEmailSubjectEditor = true }
+
+            SectionTitle(tr("Idioma de la app"))
+            SettingRow(tr("Idioma de la app"), when (appLanguage) { "en" -> "English"; "fr" -> "Français"; "pt" -> "Português"; else -> "Español" }) { dialog = "appLanguage" }
 
             SectionTitle("OCR")
-            SettingRow("Idioma", ocrLanguage) { dialog = "ocr" }
+            SettingRow(tr("Idioma"), ocrLanguage) { dialog = "ocr" }
 
             Spacer(Modifier.height(24.dp))
         }
     }
 
     when (dialog) {
+        "appLanguage" -> RadioDialog(
+            title = tr("Idioma de la app"),
+            options = listOf("es" to "Español", "en" to "English", "fr" to "Français", "pt" to "Português"),
+            selected = appLanguage,
+            onSelect = {
+                appLanguage = it
+                settings.appLanguage = it
+                com.clearscanner.app.ui.AppLang.code = it
+                dialog = null
+                (context as? android.app.Activity)?.recreate()
+            },
+            onDismiss = { dialog = null }
+        )
         "theme" -> RadioDialog(
             title = "Elegir tema",
-            options = listOf("Claro" to "Claro", "Oscuro" to "Oscuro", "Sistema" to "Predeterminado del sistema"),
+            options = listOf("Claro" to tr("Claro"), "Oscuro" to tr("Oscuro"), "Sistema" to tr("Predeterminado del sistema")),
             selected = theme,
             onSelect = { theme = it; settings.theme = it },
             onDismiss = { dialog = null }
@@ -255,7 +272,7 @@ fun SettingsScreen(
         "color" -> {
             AlertDialog(
                 onDismissRequest = { dialog = null },
-                title = { Text("Color") },
+                title = { Text(tr("Color")) },
                 text = {
                     Column {
                         AppSettings.ACCENT_COLORS.forEach { c ->
@@ -275,7 +292,7 @@ fun SettingsScreen(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { dialog = null }) { Text("CANCELAR") }
+                    TextButton(onClick = { dialog = null }) { Text(tr("CANCELAR")) }
                 }
             )
         }
@@ -301,7 +318,7 @@ fun SettingsScreen(
             title = "Formato del nombre de archivo",
             options = listOf(
                 "Solo ID de página" to "Solo ID de página",
-                "Nombre del documento" to "Nombre del documento"
+                "Nombre del documento" to tr("Nombre del documento")
             ),
             selected = fileNameFormat,
             onSelect = { fileNameFormat = it; settings.fileNameFormat = it },
@@ -323,7 +340,7 @@ fun SettingsScreen(
         )
         "orientation" -> RadioDialog(
             title = "Orientación de la página",
-            options = listOf("Vertical" to "Vertical", "Horizontal" to "Horizontal", "Auto" to "Auto"),
+            options = listOf("Vertical" to tr("Vertical"), "Horizontal" to tr("Horizontal"), "Auto" to tr("Auto")),
             selected = orientation,
             onSelect = { orientation = it; settings.orientation = it },
             onDismiss = { dialog = null }
@@ -331,8 +348,8 @@ fun SettingsScreen(
         "scale" -> RadioDialog(
             title = "Escala de la imagen",
             options = listOf(
-                "Adaptar a anchura o altura" to "Adaptar a anchura o altura",
-                "Adaptar a página entera" to "Adaptar a página entera"
+                "Adaptar a anchura o altura" to tr("Adaptar a anchura o altura"),
+                "Adaptar a página entera" to tr("Adaptar a página entera")
             ),
             selected = scaleMode,
             onSelect = { scaleMode = it; settings.scaleMode = it },
@@ -341,7 +358,7 @@ fun SettingsScreen(
         "ocr" -> {
             AlertDialog(
                 onDismissRequest = { dialog = null },
-                title = { Text("Idioma") },
+                title = { Text(tr("Idioma")) },
                 text = {
                     LazyColumn(modifier = Modifier.fillMaxWidth().height(400.dp)) {
                         items(AppSettings.OCR_LANGUAGES) { lang ->
@@ -364,7 +381,7 @@ fun SettingsScreen(
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { dialog = null }) { Text("CANCELAR") }
+                    TextButton(onClick = { dialog = null }) { Text(tr("CANCELAR")) }
                 }
             )
         }
@@ -374,7 +391,7 @@ fun SettingsScreen(
         var newName by remember { mutableStateOf(docName) }
         AlertDialog(
             onDismissRequest = { showDocNameEditor = false },
-            title = { Text("Nombre del documento") },
+            title = { Text(tr("Nombre del documento")) },
             text = {
                 Column {
                     Text("Muestra : $newName", color = Color.Gray)
@@ -390,12 +407,12 @@ fun SettingsScreen(
                         Button(onClick = {
                             val date = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
                             newName = "$newName $date"
-                        }) { Text("+ Fecha") }
+                        }) { Text(tr("+ Fecha")) }
                         Spacer(Modifier.width(8.dp))
                         Button(onClick = {
                             val time = SimpleDateFormat("HH-mm", Locale.getDefault()).format(Date())
                             newName = "$newName $time"
-                        }) { Text("+ Hora") }
+                        }) { Text(tr("+ Hora")) }
                     }
                 }
             },
@@ -404,10 +421,10 @@ fun SettingsScreen(
                     docName = newName.ifBlank { "Documento" }
                     settings.docName = docName
                     showDocNameEditor = false
-                }) { Text("Aceptar") }
+                }) { Text(tr("Aceptar")) }
             },
             dismissButton = {
-                TextButton(onClick = { showDocNameEditor = false }) { Text("Cancelar") }
+                TextButton(onClick = { showDocNameEditor = false }) { Text(tr("Cancelar")) }
             }
         )
     }
@@ -416,7 +433,7 @@ fun SettingsScreen(
         var value by remember { mutableStateOf(if (emailTo == "ninguno") "" else emailTo) }
         AlertDialog(
             onDismissRequest = { showEmailToEditor = false },
-            title = { Text("Correo por defecto (To)") },
+            title = { Text(tr("Correo por defecto (To)")) },
             text = {
                 OutlinedTextField(
                     value = value,
@@ -431,10 +448,10 @@ fun SettingsScreen(
                     emailTo = value.ifBlank { "ninguno" }
                     settings.defaultEmailTo = emailTo
                     showEmailToEditor = false
-                }) { Text("Aceptar") }
+                }) { Text(tr("Aceptar")) }
             },
             dismissButton = {
-                TextButton(onClick = { showEmailToEditor = false }) { Text("Cancelar") }
+                TextButton(onClick = { showEmailToEditor = false }) { Text(tr("Cancelar")) }
             }
         )
     }
@@ -443,7 +460,7 @@ fun SettingsScreen(
         var value by remember { mutableStateOf(if (emailSubject == "ninguno") "" else emailSubject) }
         AlertDialog(
             onDismissRequest = { showEmailSubjectEditor = false },
-            title = { Text("Correo por defecto (Subject)") },
+            title = { Text(tr("Correo por defecto (Subject)")) },
             text = {
                 OutlinedTextField(
                     value = value,
@@ -457,10 +474,10 @@ fun SettingsScreen(
                     emailSubject = value.ifBlank { "ninguno" }
                     settings.defaultEmailSubject = emailSubject
                     showEmailSubjectEditor = false
-                }) { Text("Aceptar") }
+                }) { Text(tr("Aceptar")) }
             },
             dismissButton = {
-                TextButton(onClick = { showEmailSubjectEditor = false }) { Text("Cancelar") }
+                TextButton(onClick = { showEmailSubjectEditor = false }) { Text(tr("Cancelar")) }
             }
         )
     }
@@ -499,7 +516,7 @@ fun BackupScreen(
                     withContext(Dispatchers.Main) {
                         isWorking = false
                         status = "Copia de seguridad creada"
-                        android.widget.Toast.makeText(context, "Copia de seguridad creada", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(context, tr("Copia de seguridad creada"), android.widget.Toast.LENGTH_SHORT).show()
                     }
                 } catch (e: Exception) {
                     withContext(Dispatchers.Main) {
@@ -534,7 +551,7 @@ fun BackupScreen(
                     withContext(Dispatchers.Main) {
                         isWorking = false
                         status = "Archivos restaurados"
-                        android.widget.Toast.makeText(context, "Archivos restaurados", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(context, tr("Archivos restaurados"), android.widget.Toast.LENGTH_SHORT).show()
                     }
                 } catch (e: Exception) {
                     withContext(Dispatchers.Main) {
@@ -549,7 +566,7 @@ fun BackupScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Copia de seguridad / Restauración") },
+                title = { Text(tr("Copia de seguridad / Restauración")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
@@ -568,23 +585,23 @@ fun BackupScreen(
                 onClick = { createBackupLauncher.launch("ClearScanner_backup.zip") },
                 enabled = !isWorking,
                 modifier = Modifier.fillMaxWidth().height(56.dp)
-            ) { Text("Crear copia de seguridad") }
+            ) { Text(tr("Crear copia de seguridad")) }
             Spacer(Modifier.height(12.dp))
             Button(
                 onClick = { restoreLauncher.launch("application/zip") },
                 enabled = !isWorking,
                 modifier = Modifier.fillMaxWidth().height(56.dp)
-            ) { Text("Restaurar mis archivos") }
+            ) { Text(tr("Restaurar mis archivos")) }
             Spacer(Modifier.height(16.dp))
             if (status.isNotEmpty()) Text(status)
-            if (isWorking) Text("Trabajando...")
+            if (isWorking) Text(tr("Trabajando..."))
         }
     }
 
     if (showInfo) {
         AlertDialog(
             onDismissRequest = { showInfo = false },
-            title = { Text("Copia de seguridad / Restauración") },
+            title = { Text(tr("Copia de seguridad / Restauración")) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text("• Cuando hagas una copia de seguridad de tus documentos y carpetas desde la aplicación ClearScanner, se generará un único archivo con la copia de seguridad. Contendrá todos los ficheros que haya dentro del app, hasta el momento de crear este archivo único.")
@@ -601,7 +618,7 @@ fun BackupScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showInfo = false }) { Text("Cerrar") }
+                TextButton(onClick = { showInfo = false }) { Text(tr("Cerrar")) }
             }
         )
     }
@@ -625,7 +642,7 @@ fun TrashScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Papelera") },
+                title = { Text(tr("Papelera")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
@@ -650,7 +667,7 @@ fun TrashScreen(
     ) { padding ->
         if (items.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("No hay elementos")
+                Text(tr("No hay elementos"))
             }
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -689,7 +706,7 @@ fun TutorialScreen(onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Tutorial") },
+                title = { Text(tr("Tutorial")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
@@ -741,7 +758,7 @@ fun AboutScreen(version: String, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Acerca de") },
+                title = { Text(tr("Acerca de")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
@@ -760,7 +777,7 @@ fun AboutScreen(version: String, onBack: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             Text("Escáner de documentos para Android, libre de anuncios.")
             Spacer(Modifier.height(8.dp))
-            Text("Licencia GPL-3.0")
+            Text(tr("Licencia GPL-3.0"))
         }
     }
 }

@@ -19,6 +19,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Idioma de la app guardado (es/en/fr/pt): se aplica al arrancar
+        // para que toda la interfaz salga en ese idioma.
+        try {
+            val lang = com.clearscanner.app.settings.AppSettings(applicationContext).appLanguage
+            com.clearscanner.app.ui.AppLang.code = lang
+            val locale = java.util.Locale(lang)
+            java.util.Locale.setDefault(locale)
+            val config = android.content.res.Configuration(resources.configuration)
+            config.setLocale(locale)
+            @Suppress("DEPRECATION")
+            resources.updateConfiguration(config, resources.displayMetrics)
+        } catch (_: Exception) { }
         try {
             OpenCVLoader.initLocal()
         } catch (_: Throwable) { }

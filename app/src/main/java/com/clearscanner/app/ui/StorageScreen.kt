@@ -117,7 +117,7 @@ fun StorageScreen(onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Almacenamiento") },
+                title = { Text(tr("Almacenamiento")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
@@ -130,7 +130,7 @@ fun StorageScreen(onBack: () -> Unit) {
             modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp)
         ) {
             if (computing) {
-                Text("Calculando…")
+                Text(tr("Calculando…"))
             } else {
                 items.forEach { item ->
                     Row(
@@ -156,9 +156,9 @@ fun StorageScreen(onBack: () -> Unit) {
                         try { context.externalCacheDir?.listFiles()?.forEach { it.deleteRecursively() } } catch (_: Exception) { }
                         withContext(Dispatchers.Main) { refreshTick++ }
                     }
-                }) { Text("Vaciar caché") }
+                }) { Text(tr("Vaciar caché")) }
                 Spacer(modifier = Modifier.height(8.dp))
-                Button(onClick = { refreshTick++ }) { Text("Actualizar") }
+                Button(onClick = { refreshTick++ }) { Text(tr("Actualizar")) }
             }
         }
     }

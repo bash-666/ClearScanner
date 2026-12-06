@@ -283,7 +283,7 @@ fun PostCaptureScreen(
         ) {
             val bmp = previewBitmap
             if (bmp == null) {
-                Text("No se pudo cargar la imagen")
+                Text(tr("No se pudo cargar la imagen"))
             } else {
                 Image(
                     bitmap = bmp.asImageBitmap(),
@@ -342,7 +342,7 @@ fun EraserScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Borrador") },
+                title = { Text(tr("Borrador")) },
                 navigationIcon = {
                     IconButton(onClick = onCancel) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
@@ -376,7 +376,7 @@ fun EraserScreen(
         bottomBar = {
             Column(modifier = Modifier.fillMaxWidth().background(Color.Black).padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Tamaño", color = Color.White)
+                    Text(tr("Tamaño"), color = Color.White)
                     Spacer(Modifier.width(8.dp))
                     Slider(
                         value = currentSize,
@@ -427,7 +427,7 @@ fun EraserScreen(
         ) {
             val bmp = bitmap
             if (bmp == null) {
-                Text("Sin imagen")
+                Text(tr("Sin imagen"))
             } else {
                 Box(modifier = Modifier.fillMaxSize()) {
                     Image(

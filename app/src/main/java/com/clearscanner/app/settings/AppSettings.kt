@@ -14,6 +14,11 @@ class AppSettings(context: Context) {
         get() = prefs.getString("theme", "Sistema") ?: "Sistema"
         set(value) = prefs.edit { putString("theme", value) }
 
+    // Idioma de la app: es (español, por defecto), en, fr, pt
+    var appLanguage: String
+        get() = prefs.getString("app_language", "es") ?: "es"
+        set(value) = prefs.edit { putString("app_language", value) }
+
     // Color de acento (ARGB int)
     var accentColor: Int
         get() = prefs.getInt("accent_color", 0xFF00ABA9.toInt())

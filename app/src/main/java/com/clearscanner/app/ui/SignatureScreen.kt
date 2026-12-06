@@ -88,7 +88,7 @@ fun SignatureScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Crear firma") },
+                title = { Text(tr("Crear firma")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
@@ -122,7 +122,7 @@ fun SignatureScreen(
         bottomBar = {
             Column(modifier = Modifier.fillMaxWidth().background(Color.Black).padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Tamaño", color = Color.White)
+                    Text(tr("Tamaño"), color = Color.White)
                     Spacer(Modifier.width(8.dp))
                     Slider(
                         value = penSize,

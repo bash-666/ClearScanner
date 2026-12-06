@@ -198,7 +198,7 @@ fun CameraInfoScreen(onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Información de cámara") },
+                title = { Text(tr("Información de cámara")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
@@ -228,7 +228,7 @@ fun CameraInfoScreen(onBack: () -> Unit) {
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Compartir log")
+                Text(tr("Compartir log"))
             }
             Spacer(Modifier.height(8.dp))
             if (logPath.isNotBlank()) {
