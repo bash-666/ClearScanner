@@ -25,8 +25,8 @@ android {
         applicationId = "com.clearscanner.app"
         minSdk = 28
         targetSdk = 37
-        versionCode = 28
-        versionName = "1.9.18"
+        versionCode = 29
+        versionName = "2.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -115,6 +115,9 @@ dependencies {
     // ML Kit for OCR
     implementation(libs.mlkit.text.recognition)
     implementation(libs.tess.two)
+
+    // ONNX Runtime: U²-Net-p local (detecta la hoja)
+    implementation(libs.onnxruntime.android)
 
     // iText 5: cifrado del PDF con contraseña (Guardar en almacenamiento)
     implementation(libs.itextpdf)

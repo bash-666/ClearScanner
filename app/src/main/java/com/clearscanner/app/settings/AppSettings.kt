@@ -109,6 +109,29 @@ class AppSettings(context: Context) {
         get() = prefs.getString("ocr_language", "Spanish - Español") ?: "Spanish - Español"
         set(value) = prefs.edit { putString("ocr_language", value) }
 
+    // Código Tesseract del idioma elegido en Configuración (antes el
+    // selector no hacía nada: siempre se usaba "spa+eng").
+    fun ocrLanguageCode(): String {
+        val name = ocrLanguage.substringBefore(" - ").trim()
+        return LANGUAGE_CODES[name] ?: "spa"
+    }
+
+    // Idiomas que usa Tesseract: el elegido más inglés (para los términos
+    // en inglés de los apuntes), salvo que el elegido ya sea inglés.
+    fun ocrTessLang(): String {
+        val code = ocrLanguageCode()
+        return if (code == "eng") "eng" else "$code+eng"
+    }
+
+    // Herramientas IA (menú "Herramientas IA" de la barra lateral)
+    var useAiPageDetection: Boolean
+        get() = prefs.getBoolean("use_ai_page_detection", true)
+        set(value) = prefs.edit { putBoolean("use_ai_page_detection", value) }
+
+    var aiOcrEnabled: Boolean
+        get() = prefs.getBoolean("ai_ocr_enabled", true)
+        set(value) = prefs.edit { putBoolean("ai_ocr_enabled", value) }
+
 
     companion object {
         val ACCENT_COLORS = listOf(
@@ -133,6 +156,23 @@ class AppSettings(context: Context) {
             "Serbian - Српски (латиница)", "Slovak - Slovenčina", "Slovenian - Slovenščina",
             "Spanish - Español", "Swedish - Svenska", "Turkish - Türkçe",
             "Vietnamese - Tiếng Việt"
+        )
+
+        // Nombre en inglés (lo que va antes de " - ") -> código Tesseract
+        val LANGUAGE_CODES = mapOf(
+            "Arabic" to "ara", "Bulgarian" to "bul", "Catalan" to "cat",
+            "Chinese" to "chi_sim", "Croatian" to "hrv", "Czech" to "ces",
+            "Danish" to "dan", "Dutch" to "nld", "English" to "eng",
+            "Estonian" to "est", "Finnish" to "fin", "French" to "fra",
+            "German" to "deu", "Greek" to "ell", "Hebrew" to "heb",
+            "Hindi" to "hin", "Hungarian" to "hun", "Indonesian" to "ind",
+            "Italian" to "ita", "Japanese" to "jpn", "Korean" to "kor",
+            "Latvian" to "lav", "Lithuanian" to "lit", "Malay" to "msa",
+            "Marathi" to "mar", "Nepali" to "nep", "Norwegian" to "nor",
+            "Polish" to "pol", "Portuguese" to "por", "Romanian" to "ron",
+            "Serbian" to "srp_latn", "Slovak" to "slk", "Slovenian" to "slv",
+            "Spanish" to "spa", "Swedish" to "swe", "Turkish" to "tur",
+            "Vietnamese" to "vie"
         )
     }
 }

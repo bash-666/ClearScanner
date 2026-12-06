@@ -10,6 +10,7 @@ cameraX = "1.4.2"
 openCv = "4.9.0"
 mlKitText = "19.0.0"
 tessTwo = "9.1.0"
+onnxRuntime = "1.20.0"
 itextpdf = "5.5.13.3"
 junit = "4.13.2"
 androidxJunit = "1.3.0"
@@ -38,6 +39,7 @@ androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "
 org-opencv = { module = "org.opencv:opencv", version.ref = "openCv" }
 mlkit-text-recognition = { module = "com.google.android.gms:play-services-mlkit-text-recognition", version.ref = "mlKitText" }
 tess-two = { module = "com.rmtheis:tess-two", version.ref = "tessTwo" }
+onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxRuntime" }
 itextpdf = { module = "com.itextpdf:itextpdf", version.ref = "itextpdf" }
 androidx-documentfile = { module = "androidx.documentfile:documentfile", version = "1.0.1" }
 junit = { module = "junit:junit", version.ref = "junit" }

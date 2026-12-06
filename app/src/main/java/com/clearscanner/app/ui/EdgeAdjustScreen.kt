@@ -78,6 +78,25 @@ fun EdgeAdjustScreen(
     }
     var autoDetected by remember { mutableStateOf(false) }
 
+    // Primero la IA (U²-Net-p) si está prendida y el modelo está descargado;
+    // si no, la detección clásica de siempre. Devuelve las esquinas y si
+    // fue la IA quien las encontró.
+    fun detectPage(bmp: android.graphics.Bitmap): Pair<Array<org.opencv.core.Point>?, Boolean> {
+        val aiOn = com.clearscanner.app.settings.AppSettings(context).useAiPageDetection
+        if (aiOn) {
+            try {
+                val modelsDir = java.io.File(context.filesDir, "models")
+                if (com.clearscanner.app.scanner.PageSegmenter.isModelReady(modelsDir)) {
+                    val ai = com.clearscanner.app.scanner.PageSegmenter.detectPageCorners(
+                        bmp, com.clearscanner.app.scanner.PageSegmenter.modelFile(modelsDir)
+                    )
+                    if (ai != null && ai.size == 4) return ai to true
+                }
+            } catch (_: Exception) { }
+        }
+        return com.clearscanner.app.scanner.EdgeDetector.detectCorners(bmp) to false
+    }
+
     androidx.compose.runtime.LaunchedEffect(bitmap) {
         if (!autoDetected) {
             autoDetected = true
@@ -85,7 +104,7 @@ fun EdgeAdjustScreen(
             if (bmp != null) {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     try {
-                        val detected = com.clearscanner.app.scanner.EdgeDetector.detectCorners(bmp)
+                        val (detected, usedAi) = detectPage(bmp)
                         if (detected != null && detected.size == 4) {
                             val normalized = detected.map {
                                 Offset(
@@ -95,7 +114,7 @@ fun EdgeAdjustScreen(
                             }
                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                                 corners = normalized
-                                android.widget.Toast.makeText(context, "Borde detectado", android.widget.Toast.LENGTH_SHORT).show()
+                                android.widget.Toast.makeText(context, if (usedAi) "Borde detectado con IA" else "Borde detectado", android.widget.Toast.LENGTH_SHORT).show()
                             }
                         } else {
                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -183,7 +202,7 @@ fun EdgeAdjustScreen(
                     if (bmp != null) {
                         CoroutineScope(Dispatchers.IO).launch {
                             try {
-                                val detected = com.clearscanner.app.scanner.EdgeDetector.detectCorners(bmp)
+                                val (detected, usedAi) = detectPage(bmp)
                                 if (detected != null && detected.size == 4) {
                                     val normalized = detected.map {
                                         Offset(
@@ -193,7 +212,7 @@ fun EdgeAdjustScreen(
                                     }
                                     withContext(Dispatchers.Main) {
                                         corners = normalized
-                                        android.widget.Toast.makeText(context, "Borde detectado", android.widget.Toast.LENGTH_SHORT).show()
+                                        android.widget.Toast.makeText(context, if (usedAi) "Borde detectado con IA" else "Borde detectado", android.widget.Toast.LENGTH_SHORT).show()
                                     }
                                 } else {
                                     withContext(Dispatchers.Main) {

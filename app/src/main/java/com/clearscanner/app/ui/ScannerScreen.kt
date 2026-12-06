@@ -157,7 +157,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Screen { Home, Camera, EdgeAdjust, Edit, DocumentDetail, PdfViewer, Etiqueta, PdfPreview, Signature, Settings, Backup, Trash, Tutorial, About, SaveToStorage, CameraInfo }
+private enum class Screen { Home, Camera, EdgeAdjust, Edit, DocumentDetail, PdfViewer, Etiqueta, PdfPreview, Signature, Settings, Backup, Trash, Tutorial, About, SaveToStorage, CameraInfo, AiTools }
 private enum class FilterMode { Original, Grises, BlancoNegro, Contraste, Foto, Doc, Claro, Color }
 private enum class SortMode { FechaCreacionDesc, FechaCreacionAsc, FechaModificacionDesc, FechaModificacionAsc, NombreAsc, NombreDesc }
 
@@ -292,6 +292,7 @@ fun ScannerApp() {
             Screen.DocumentDetail -> screen = Screen.Home
             Screen.SaveToStorage -> screen = if (selectedDocument != null) Screen.DocumentDetail else Screen.Home
             Screen.CameraInfo -> screen = Screen.Settings
+            Screen.AiTools -> screen = Screen.Home
             Screen.PdfViewer -> screen = Screen.DocumentDetail
             Screen.Etiqueta -> screen = Screen.PdfViewer
             Screen.Signature -> screen = Screen.Etiqueta
@@ -770,13 +771,17 @@ fun ScannerApp() {
     }
 
     fun runOcrForDocument(doc: ScanDocument) {
+        if (!appSettings.aiOcrEnabled) {
+            Toast.makeText(context, "OCR apagado (actívalo en Herramientas IA)", Toast.LENGTH_LONG).show()
+            return
+        }
         isProcessing = true
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val pageFiles = doc.dir.listFiles { f -> f.name.startsWith("page_") && f.name.endsWith(".jpg") }
                     ?.sortedBy { it.name } ?: emptyList()
                 val ocrLog = context.getExternalFilesDir(null)?.let { File(it, "ocr_log.txt") }
-                val text = if (pageFiles.isEmpty()) "[Sin páginas de imagen para OCR]" else OcrHelper.extractAll(pageFiles, ocrLog, context.filesDir)
+                val text = if (pageFiles.isEmpty()) "[Sin páginas de imagen para OCR]" else OcrHelper.extractAll(pageFiles, ocrLog, context.filesDir, appSettings.ocrTessLang())
                 try {
                     File(doc.dir, "texto.txt").writeText(text)
                 } catch (_: Exception) { }
@@ -796,12 +801,16 @@ fun ScannerApp() {
     }
 
     fun runOcrForPages() {
+        if (!appSettings.aiOcrEnabled) {
+            Toast.makeText(context, "OCR apagado (actívalo en Herramientas IA)", Toast.LENGTH_LONG).show()
+            return
+        }
         if (pages.isEmpty()) return
         isProcessing = true
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val ocrLog = context.getExternalFilesDir(null)?.let { File(it, "ocr_log.txt") }
-                val text = OcrHelper.extractAll(pages.toList(), ocrLog, context.filesDir)
+                val text = OcrHelper.extractAll(pages.toList(), ocrLog, context.filesDir, appSettings.ocrTessLang())
                 withContext(Dispatchers.Main) {
                     isProcessing = false
                     ocrTitle = "Páginas actuales"
@@ -1185,13 +1194,14 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 1.9.18",
+                        "Versión 2.0.0",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
                     Divider()
                     val drawerItems = listOf(
                         Triple("Configuración", Icons.Default.Settings) { screen = Screen.Settings },
+                        Triple("Herramientas IA", Icons.Default.AutoAwesome) { screen = Screen.AiTools },
                         Triple("Copia de seguridad", Icons.Default.Backup) { screen = Screen.Backup },
                         Triple("Papelera", Icons.Default.Delete) { screen = Screen.Trash },
                         Triple("Tutorial", Icons.Default.MenuBook) { screen = Screen.Tutorial },
@@ -1520,6 +1530,12 @@ fun ScannerApp() {
                     onOpenCameraInfo = { screen = Screen.CameraInfo }
                 )
             }
+            Screen.AiTools -> {
+                AiToolsScreen(
+                    settings = appSettings,
+                    onBack = { screen = Screen.Home }
+                )
+            }
             Screen.SaveToStorage -> {
                 val doc = saveDoc
                 if (doc == null) {
@@ -1559,7 +1575,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "1.9.18", onBack = { screen = Screen.Home })
+                AboutScreen(version = "2.0.0", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument
