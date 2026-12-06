@@ -106,16 +106,36 @@ object OcrHelper {
     private fun ensureTesseract(tessDir: File): com.googlecode.tesseract.android.TessBaseAPI {
         tessApi?.let { return it }
         val tessdataDir = File(tessDir, "tessdata").apply { mkdirs() }
+        downloadLanguages(tessdataDir)
+        val api = com.googlecode.tesseract.android.TessBaseAPI()
+        if (api.init(tessDir.absolutePath, "spa+eng")) {
+            tessApi = api
+            return api
+        }
+        // init() falló: los datos pueden estar corruptos o incompletos
+        // (una descarga cortada pasa el filtro de tamaño). Borrarlos,
+        // descargarlos de nuevo y reintentar una sola vez.
+        try { api.end() } catch (_: Exception) { }
+        File(tessdataDir, "spa.traineddata").delete()
+        File(tessdataDir, "eng.traineddata").delete()
+        downloadLanguages(tessdataDir)
+        val api2 = com.googlecode.tesseract.android.TessBaseAPI()
+        if (api2.init(tessDir.absolutePath, "spa+eng")) {
+            tessApi = api2
+            return api2
+        }
+        try { api2.end() } catch (_: Exception) { }
+        val sizes = listOf("spa", "eng").joinToString(", ") { lang ->
+            "$lang=${File(tessdataDir, "$lang.traineddata").length()}"
+        }
+        throw Exception("Tesseract no se pudo iniciar (tessdata: $sizes)")
+    }
+
+    private fun downloadLanguages(tessdataDir: File) {
         for (lang in listOf("spa", "eng")) {
             val f = File(tessdataDir, "$lang.traineddata")
             if (!f.exists() || f.length() < 500_000) downloadTraineddata(lang, f)
         }
-        val api = com.googlecode.tesseract.android.TessBaseAPI()
-        if (!api.init(tessDir.absolutePath, "spa+eng")) {
-            throw Exception("Tesseract no se pudo iniciar")
-        }
-        tessApi = api
-        return api
     }
 
     private fun downloadTraineddata(lang: String, dest: File) {

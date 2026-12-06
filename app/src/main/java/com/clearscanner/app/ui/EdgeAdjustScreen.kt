@@ -408,15 +408,15 @@ private fun decodeScaledForEdit(file: java.io.File): Bitmap? {
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, opts)
         if (opts.outWidth <= 0) return null
-        // Igual que decodeScaled: muestreo sin bajar de 1600px y escala
+        // Igual que decodeScaled: muestreo sin bajar de 2400px y escala
         // exacta (antes la vista previa quedaba en 816px y se veía suave).
         var sample = 1
-        while (maxOf(opts.outWidth, opts.outHeight) / (sample * 2) >= 1600) sample *= 2
+        while (maxOf(opts.outWidth, opts.outHeight) / (sample * 2) >= 2400) sample *= 2
         val o2 = BitmapFactory.Options().apply { inSampleSize = sample }
         val sampled = BitmapFactory.decodeFile(file.absolutePath, o2) ?: return null
         val longest = maxOf(sampled.width, sampled.height)
-        if (longest <= 1600) return sampled
-        val scale = 1600f / longest
+        if (longest <= 2400) return sampled
+        val scale = 2400f / longest
         val exact = Bitmap.createScaledBitmap(
             sampled,
             (sampled.width * scale).toInt().coerceAtLeast(1),

@@ -72,6 +72,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.InvertColors
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Email
@@ -279,6 +280,8 @@ fun ScannerApp() {
     var ocrTitle by remember { mutableStateOf("") }
     var isProcessing by remember { mutableStateOf(false) }
     var filterMode by remember { mutableStateOf(FilterMode.Original) }
+    // B/N independiente: se aplica ENCIMA del filtro elegido (Doc+B/N, Claro+B/N...)
+    var isBlackWhite by remember { mutableStateOf(false) }
     var pdfSettingsDoc by remember { mutableStateOf<ScanDocument?>(null) }
 
     fun openUrl(url: String) {
@@ -450,6 +453,7 @@ fun ScannerApp() {
                         pages.clear()
                         originalBackup.clear()
                         filterMode = FilterMode.Original
+                        isBlackWhite = false
                         isProcessing = false
                         refresh()
                         selectedDocument = documents.firstOrNull { it.dir.absolutePath == targetDoc.dir.absolutePath }
@@ -491,6 +495,7 @@ fun ScannerApp() {
                     pages.clear()
                     originalBackup.clear()
                     filterMode = FilterMode.Original
+                    isBlackWhite = false
                     screen = Screen.Home
                     isProcessing = false
                     refresh()
@@ -539,6 +544,7 @@ fun ScannerApp() {
                     pages.clear()
                     pages.addAll(added)
                     filterMode = FilterMode.Original
+                    isBlackWhite = false
                     screen = Screen.Edit
                 }
             }
@@ -618,24 +624,31 @@ fun ScannerApp() {
         }
     }
 
-    fun applyFilter(mode: FilterMode) {
-        if (pages.isEmpty() || mode == filterMode) {
+    fun applyFilter(mode: FilterMode, force: Boolean = false) {
+        if (pages.isEmpty() || (mode == filterMode && !force)) {
             filterMode = mode
             return
         }
+        // Actualizar el modo al instante: la vista previa en vivo lo usa
+        // para mostrar el filtro sin esperar al archivo de alta resolución.
+        filterMode = mode
         isProcessing = true
+        // Crear el respaldo AHORA (síncrono) para que la vista previa en
+        // vivo decodifique del original y no del archivo ya filtrado.
+        pages.forEach { src ->
+            originalBackup.getOrPut(src.absolutePath) {
+                val b = File(context.cacheDir, "backup_${src.name.hashCode()}_${System.currentTimeMillis()}.jpg")
+                try { src.copyTo(b, overwrite = true); b } catch (e: Exception) { src }
+            }
+        }
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val newPages = mutableListOf<File>()
                 pages.forEach { src ->
                     // Keep original backup so filters are reversible (B/N -> Color)
-                    val backup = originalBackup.getOrPut(src.absolutePath) {
-                        val b = File(context.cacheDir, "backup_${src.name.hashCode()}_${System.currentTimeMillis()}.jpg")
-                        try { src.copyTo(b, overwrite = true) } catch (e: Exception) { return@getOrPut src }
-                        b
-                    }
+                    val backup = originalBackup[src.absolutePath] ?: src
                     val bmp = BitmapFactory.decodeFile(backup.absolutePath) ?: return@forEach
-                    val filtered = when (mode) {
+                    var filtered = when (mode) {
                         FilterMode.Original -> bmp
                         FilterMode.Grises -> ImageFilters.grayscale(bmp)
                         FilterMode.BlancoNegro -> ImageFilters.grayscale(bmp) // B/N = gris suave, no umbral binario
@@ -644,6 +657,12 @@ fun ScannerApp() {
                         FilterMode.Doc -> ImageFilters.docFilter(bmp)
                         FilterMode.Claro -> ImageFilters.magicFilter(bmp)
                         FilterMode.Color -> ImageFilters.colorEnhance(bmp)
+                    }
+                    // B/N encima del filtro elegido (salvo que el filtro ya sea B/N)
+                    if (isBlackWhite && mode != FilterMode.BlancoNegro) {
+                        val g = ImageFilters.grayscale(filtered)
+                        if (g !== filtered) filtered.recycle()
+                        filtered = g
                     }
                     if (filtered !== bmp) bmp.recycle()
                     val out = File(src.parentFile, src.name)
@@ -654,7 +673,6 @@ fun ScannerApp() {
                 withContext(Dispatchers.Main) {
                     pages.clear()
                     pages.addAll(newPages)
-                    filterMode = mode
                     isProcessing = false
                 }
             } catch (e: Exception) {
@@ -664,6 +682,11 @@ fun ScannerApp() {
                 }
             }
         }
+    }
+
+    fun toggleBlackWhite() {
+        isBlackWhite = !isBlackWhite
+        applyFilter(filterMode, force = true)
     }
 
     fun autoCropAll() {
@@ -1138,7 +1161,7 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 1.9.16",
+                        "Versión 1.9.17",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
@@ -1421,6 +1444,8 @@ fun ScannerApp() {
                 padding = padding,
                 pages = pages,
                 filterMode = filterMode,
+                isBlackWhite = isBlackWhite,
+                originalBackup = originalBackup,
                 isProcessing = isProcessing,
                 onBack = {
                     pages.clear()
@@ -1439,6 +1464,7 @@ fun ScannerApp() {
                 onInsertBlank = { insertBlankPage() },
                 onRemoveLast = { if (pages.isNotEmpty()) pages.removeAt(pages.lastIndex) },
                 onFilter = { applyFilter(it) },
+                onToggleBlackWhite = { toggleBlackWhite() },
                 onAutoCrop = { autoCropAll() },
                 onAdjustEdges = { index ->
                     if (index < pages.size) {
@@ -1509,7 +1535,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "1.9.16", onBack = { screen = Screen.Home })
+                AboutScreen(version = "1.9.17", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument
@@ -2137,6 +2163,8 @@ private fun EditScreen(
     padding: PaddingValues,
     pages: List<File>,
     filterMode: FilterMode,
+    isBlackWhite: Boolean,
+    originalBackup: Map<String, File>,
     isProcessing: Boolean,
     onBack: () -> Unit,
     onAddPhoto: () -> Unit,
@@ -2144,6 +2172,7 @@ private fun EditScreen(
     onInsertBlank: () -> Unit,
     onRemoveLast: () -> Unit,
     onFilter: (FilterMode) -> Unit,
+    onToggleBlackWhite: () -> Unit,
     onAutoCrop: () -> Unit,
     onAdjustEdges: (Int) -> Unit,
     onOcr: () -> Unit,
@@ -2248,7 +2277,7 @@ private fun EditScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-        // Filter tabs like reference: Original | Foto | Doc | Claro | Color/BN
+        // Filter tabs: Original | Foto | Doc | Claro | Color | B/N (B/N va encima del filtro)
         Row(
             modifier = Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Black).padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
@@ -2257,7 +2286,8 @@ private fun EditScreen(
                 FilterMode.Original to "Original",
                 FilterMode.Foto to "Foto",
                 FilterMode.Doc to "Doc",
-                FilterMode.Claro to "Claro"
+                FilterMode.Claro to "Claro",
+                FilterMode.Color to "Color"
             ).forEach { (mode, label) ->
                 val selected = filterMode == mode
                 val icon = when (mode) {
@@ -2265,6 +2295,7 @@ private fun EditScreen(
                     FilterMode.Foto -> Icons.Default.PhotoLibrary
                     FilterMode.Doc -> Icons.Default.Description
                     FilterMode.Claro -> Icons.Default.WbSunny
+                    FilterMode.Color -> Icons.Default.Palette
                     else -> Icons.Default.Image
                 }
                 Column(
@@ -2281,22 +2312,21 @@ private fun EditScreen(
                     Text(label, color = androidx.compose.ui.graphics.Color.White, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
                 }
             }
-            val isColorSelected = filterMode == FilterMode.Color || filterMode == FilterMode.BlancoNegro
             Column(
                 modifier = Modifier
                     .background(
-                        if (isColorSelected) androidx.compose.ui.graphics.Color(0xFF00ABA9) else androidx.compose.ui.graphics.Color.Transparent,
+                        if (isBlackWhite) androidx.compose.ui.graphics.Color(0xFF00ABA9) else androidx.compose.ui.graphics.Color.Transparent,
                         androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
                     )
-                    .clickable { onFilter(if (filterMode == FilterMode.BlancoNegro) FilterMode.Color else FilterMode.BlancoNegro) }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .clickable { onToggleBlackWhite() }
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(Icons.Default.Palette, contentDescription = "Color", tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(20.dp))
+                Icon(Icons.Default.InvertColors, contentDescription = "B/N", tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(20.dp))
                 Text(
-                    if (filterMode == FilterMode.BlancoNegro) "B/N" else "Color",
+                    "B/N",
                     color = androidx.compose.ui.graphics.Color.White,
-                    fontWeight = if (isColorSelected) FontWeight.Bold else FontWeight.Normal
+                    fontWeight = if (isBlackWhite) FontWeight.Bold else FontWeight.Normal
                 )
             }
         }
@@ -2311,15 +2341,34 @@ private fun EditScreen(
             } else {
                 val idx = selectedPage.coerceIn(0, pages.size - 1)
                 val file = pages[idx]
-                val bmp = remember(file.absolutePath + file.lastModified() + filterMode + brightness + contrast + saturation) {
-                    val decoded = decodeScaled(file, 2400)
-                    if (decoded != null && (brightness != 0 || contrast != 0 || saturation != 0)) {
-                        val adj = ImageFilters.adjust(decoded, brightness, contrast, saturation)
-                        decoded.recycle()
-                        adj
-                    } else {
-                        decoded
+                // Vista previa EN VIVO: se decodifica del respaldo original
+                // y se le aplica el filtro + B/N + ajustes en memoria, así
+                // el cambio se ve al instante, sin esperar al archivo.
+                val bmp = remember(file.absolutePath + file.lastModified() + filterMode + isBlackWhite + brightness + contrast + saturation) {
+                    val baseFile = originalBackup[file.absolutePath] ?: file
+                    val decoded = decodeScaled(baseFile, 2400) ?: return@remember null
+                    var result = when (filterMode) {
+                        FilterMode.Original -> decoded
+                        FilterMode.Grises -> ImageFilters.grayscale(decoded)
+                        FilterMode.BlancoNegro -> ImageFilters.grayscale(decoded)
+                        FilterMode.Contraste -> ImageFilters.enhanceContrast(decoded)
+                        FilterMode.Foto -> ImageFilters.enhanceContrast(decoded)
+                        FilterMode.Doc -> ImageFilters.docFilter(decoded)
+                        FilterMode.Claro -> ImageFilters.magicFilter(decoded)
+                        FilterMode.Color -> ImageFilters.colorEnhance(decoded)
                     }
+                    if (result !== decoded) decoded.recycle()
+                    if (isBlackWhite && filterMode != FilterMode.BlancoNegro) {
+                        val g = ImageFilters.grayscale(result)
+                        if (g !== result) result.recycle()
+                        result = g
+                    }
+                    if (brightness != 0 || contrast != 0 || saturation != 0) {
+                        val adj = ImageFilters.adjust(result, brightness, contrast, saturation)
+                        if (adj !== result) result.recycle()
+                        result = adj
+                    }
+                    result
                 }
                 if (bmp != null) {
                     ZoomableImage(
@@ -2499,6 +2548,13 @@ private fun CameraScreen(
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var cameraControl by remember { mutableStateOf<androidx.camera.core.CameraControl?>(null) }
     var torchOn by remember { mutableStateOf(false) }
+    // Apagar la linterna al salir de la cámara (si no, queda encendida
+    // hasta cerrar la app porque la cámara sigue vinculada al ciclo de vida).
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            try { cameraControl?.enableTorch(false) } catch (_: Exception) { }
+        }
+    }
     var autoCapture by remember { mutableStateOf(false) }
     var orientationLocked by remember { mutableStateOf(false) }
     var captureMode by remember { mutableStateOf("Sencillo") }
