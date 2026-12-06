@@ -1138,7 +1138,7 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 1.9.14",
+                        "Versión 1.9.15",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
@@ -1509,7 +1509,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "1.9.14", onBack = { screen = Screen.Home })
+                AboutScreen(version = "1.9.15", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument
@@ -2520,7 +2520,9 @@ private fun CameraScreen(
         try {
             val factory = previewView.meteringPointFactory
             val point = factory.createPoint(0.5f, 0.5f)
-            val action = androidx.camera.core.FocusMeteringAction.Builder(point).build()
+            val action = androidx.camera.core.FocusMeteringAction.Builder(point)
+                .setAutoCancelDuration(3, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
             cameraControl?.startFocusAndMetering(action)
         } catch (_: Exception) { }
     }
@@ -2669,15 +2671,21 @@ private fun CameraScreen(
         if (autoCapture) {
             Toast.makeText(context, "Captura automática Activado", Toast.LENGTH_SHORT).show()
             while (autoCapture) {
-                // 5 segundos de enfoque antes de disparar
-                focusCenter()
+                // Cuenta atrás para colocar la hoja. El enfoque se hace AL
+                // FINAL, justo antes de disparar: antes se enfocaba al
+                // inicio y si el usuario se movía en esos 5 segundos la
+                // foto salía velada (el enfoque quedaba viejo).
                 for (s in 5 downTo 1) {
                     autoCountdown = s
                     kotlinx.coroutines.delay(1000)
                     if (!autoCapture) break
                 }
                 autoCountdown = 0
-                if (autoCapture) takePicture()
+                if (autoCapture) {
+                    focusCenter()
+                    kotlinx.coroutines.delay(1200)
+                    if (autoCapture) takePicture()
+                }
             }
             autoCountdown = 0
         } else {

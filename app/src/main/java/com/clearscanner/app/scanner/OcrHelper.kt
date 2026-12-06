@@ -7,6 +7,7 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.File
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,6 +54,17 @@ object OcrHelper {
                         val fresh = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
                         try {
                             processOnce(fresh, small)
+                        } catch (_: Throwable) {
+                            // El modelo de Play Services se descarga en el
+                            // primer uso: esperar a que termine y probar una
+                            // vez más antes de rendirse.
+                            delay(8000)
+                            val fresh2 = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                            try {
+                                processOnce(fresh2, small)
+                            } finally {
+                                try { fresh2.close() } catch (_: Exception) { }
+                            }
                         } finally {
                             try { fresh.close() } catch (_: Exception) { }
                         }
