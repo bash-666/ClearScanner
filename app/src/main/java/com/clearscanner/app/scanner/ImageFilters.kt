@@ -70,11 +70,52 @@ object ImageFilters {
         return out
     }
 
+    // Iguala la luz de TODA la hoja: estima el fondo (la iluminación) con
+    // un desenfoque grande sobre una copia pequeña y divide la imagen entre
+    // ese fondo. Así el filtro no solo aclara donde ya había luz, sino que
+    // toda la hoja queda pareja. Si OpenCV falla, devuelve la imagen tal cual.
+    private fun flattenLight(src: Bitmap): Bitmap {
+        return try {
+            val mat = org.opencv.core.Mat()
+            org.opencv.android.Utils.bitmapToMat(src, mat)
+            val gray = org.opencv.core.Mat()
+            org.opencv.imgproc.Imgproc.cvtColor(mat, gray, org.opencv.imgproc.Imgproc.COLOR_RGBA2GRAY)
+            val scale = 400.0 / maxOf(gray.cols(), gray.rows())
+            val small = org.opencv.core.Mat()
+            org.opencv.imgproc.Imgproc.resize(gray, small, org.opencv.core.Size(gray.cols() * scale, gray.rows() * scale))
+            val blurred = org.opencv.core.Mat()
+            org.opencv.imgproc.Imgproc.GaussianBlur(small, blurred, org.opencv.core.Size(0.0, 0.0), 15.0)
+            val bg = org.opencv.core.Mat()
+            org.opencv.imgproc.Imgproc.resize(blurred, bg, org.opencv.core.Size(gray.cols().toDouble(), gray.rows().toDouble()))
+            // No dividir entre valores muy bajos: amplificaría el ruido
+            val bgMin = org.opencv.core.Mat(bg.size(), bg.type(), org.opencv.core.Scalar(60.0))
+            org.opencv.core.Core.max(bg, bgMin, bgMin)
+            val srcF = org.opencv.core.Mat()
+            mat.convertTo(srcF, org.opencv.core.CvType.CV_32FC4)
+            val bgF = org.opencv.core.Mat()
+            bgMin.convertTo(bgF, org.opencv.core.CvType.CV_32FC1)
+            val bg4 = org.opencv.core.Mat()
+            org.opencv.core.Core.merge(listOf(bgF, bgF, bgF, bgF), bg4)
+            val divided = org.opencv.core.Mat()
+            org.opencv.core.Core.divide(srcF, bg4, divided, 220.0)
+            val out8 = org.opencv.core.Mat()
+            divided.convertTo(out8, org.opencv.core.CvType.CV_8UC4)
+            val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+            org.opencv.android.Utils.matToBitmap(out8, out)
+            mat.release(); gray.release(); small.release(); blurred.release(); bg.release()
+            bgMin.release(); srcF.release(); bgF.release(); bg4.release(); divided.release(); out8.release()
+            out
+        } catch (_: Throwable) {
+            src
+        }
+    }
+
     fun docFilter(src: Bitmap): Bitmap {
         // Doc: estira los niveles [55..200] -> [0..255]. El papel queda
         // prácticamente blanco y las letras bien negras, sin quemar los
         // tonos medios ni los colores (el 1.7/+35 anterior volvía blanca
         // hasta la portada de un libro).
+        val flat = flattenLight(src)
         val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val paint = Paint()
@@ -90,12 +131,14 @@ object ImageFilters {
         sat.setSaturation(0.8f)
         cm.postConcat(sat)
         paint.colorFilter = ColorMatrixColorFilter(cm)
-        canvas.drawBitmap(src, 0f, 0f, paint)
+        canvas.drawBitmap(flat, 0f, 0f, paint)
+        if (flat !== src) flat.recycle()
         return out
     }
 
     fun magicFilter(src: Bitmap): Bitmap {
         // Claro: igual que Doc pero en mayor medida (niveles [70..185]).
+        val flat = flattenLight(src)
         val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val paint = Paint()
@@ -111,7 +154,8 @@ object ImageFilters {
         sat.setSaturation(0.65f)
         cm.postConcat(sat)
         paint.colorFilter = ColorMatrixColorFilter(cm)
-        canvas.drawBitmap(src, 0f, 0f, paint)
+        canvas.drawBitmap(flat, 0f, 0f, paint)
+        if (flat !== src) flat.recycle()
         return out
     }
 
