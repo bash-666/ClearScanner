@@ -1194,14 +1194,14 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 2.0.1",
+                        "Versión 2.0.2",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
                     Divider()
                     val drawerItems = listOf(
                         Triple("Configuración", Icons.Default.Settings) { screen = Screen.Settings },
-                        Triple("Herramientas IA", Icons.Default.Psychology) { screen = Screen.AiTools },
+                        Triple("Herramientas IA", Icons.Default.Science) { screen = Screen.AiTools },
                         Triple("Copia de seguridad", Icons.Default.Backup) { screen = Screen.Backup },
                         Triple("Papelera", Icons.Default.Delete) { screen = Screen.Trash },
                         Triple("Tutorial", Icons.Default.MenuBook) { screen = Screen.Tutorial },
@@ -1575,7 +1575,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "2.0.1", onBack = { screen = Screen.Home })
+                AboutScreen(version = "2.0.2", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument

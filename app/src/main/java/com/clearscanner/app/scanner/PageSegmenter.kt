@@ -54,7 +54,7 @@ object PageSegmenter {
                 input[320 * 320 + i] = (g - mean[1]) / std[1]
                 input[2 * 320 * 320 + i] = (b - mean[2]) / std[2]
             }
-            val tensor = OnnxTensor.createTensor(env, input, longArrayOf(1, 3, 320, 320))
+            val tensor = OnnxTensor.createTensor(env, java.nio.FloatBuffer.wrap(input), longArrayOf(1, 3, 320, 320))
             val result = session.run(mapOf("input" to tensor))
             tensor.close()
             val out = result.get(0).value
