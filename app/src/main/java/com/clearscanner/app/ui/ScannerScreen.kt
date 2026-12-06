@@ -98,6 +98,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -304,6 +305,17 @@ fun ScannerApp() {
     var ocrText by remember { mutableStateOf("") }
     var ocrTitle by remember { mutableStateOf("") }
     var isProcessing by remember { mutableStateOf(false) }
+    var ocrProgress by remember { mutableStateOf(0f) }
+    var ocrProgressText by remember { mutableStateOf("") }
+    var showOcrProgress by remember { mutableStateOf(false) }
+
+    // El OCR corre en IO: el avance se publica en el hilo principal.
+    fun updateOcrProgress(done: Int, total: Int) {
+        CoroutineScope(Dispatchers.Main).launch {
+            ocrProgress = if (total > 0) done.toFloat() / total else 0f
+            ocrProgressText = if (total > 0) "Página $done de $total (${done * 100 / total}%)" else "Procesando…"
+        }
+    }
     var filterMode by remember { mutableStateOf(FilterMode.Original) }
     // B/N independiente: se aplica ENCIMA del filtro elegido (Doc+B/N, Claro+B/N...)
     var isBlackWhite by remember { mutableStateOf(false) }
@@ -776,17 +788,21 @@ fun ScannerApp() {
             return
         }
         isProcessing = true
+        showOcrProgress = true
+        ocrProgress = 0f
+        ocrProgressText = "Preparando…"
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val pageFiles = doc.dir.listFiles { f -> f.name.startsWith("page_") && f.name.endsWith(".jpg") }
                     ?.sortedBy { it.name } ?: emptyList()
                 val ocrLog = context.getExternalFilesDir(null)?.let { File(it, "ocr_log.txt") }
-                val text = if (pageFiles.isEmpty()) "[Sin páginas de imagen para OCR]" else OcrHelper.extractAll(pageFiles, ocrLog, context.filesDir, appSettings.ocrTessLang())
+                val text = if (pageFiles.isEmpty()) "[Sin páginas de imagen para OCR]" else OcrHelper.extractAll(pageFiles, ocrLog, context.filesDir, appSettings.ocrTessLang()) { done, total -> updateOcrProgress(done, total) }
                 try {
                     File(doc.dir, "texto.txt").writeText(text)
                 } catch (_: Exception) { }
                 withContext(Dispatchers.Main) {
                     isProcessing = false
+                    showOcrProgress = false
                     ocrTitle = doc.name
                     ocrText = text
                     showOcrDialog = true
@@ -794,6 +810,7 @@ fun ScannerApp() {
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     isProcessing = false
+                    showOcrProgress = false
                     Toast.makeText(context, "No se pudo leer el texto. Inténtalo de nuevo.", Toast.LENGTH_LONG).show()
                 }
             }
@@ -807,12 +824,16 @@ fun ScannerApp() {
         }
         if (pages.isEmpty()) return
         isProcessing = true
+        showOcrProgress = true
+        ocrProgress = 0f
+        ocrProgressText = "Preparando…"
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val ocrLog = context.getExternalFilesDir(null)?.let { File(it, "ocr_log.txt") }
-                val text = OcrHelper.extractAll(pages.toList(), ocrLog, context.filesDir, appSettings.ocrTessLang())
+                val text = OcrHelper.extractAll(pages.toList(), ocrLog, context.filesDir, appSettings.ocrTessLang()) { done, total -> updateOcrProgress(done, total) }
                 withContext(Dispatchers.Main) {
                     isProcessing = false
+                    showOcrProgress = false
                     ocrTitle = "Páginas actuales"
                     ocrText = text
                     showOcrDialog = true
@@ -820,6 +841,7 @@ fun ScannerApp() {
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     isProcessing = false
+                    showOcrProgress = false
                     Toast.makeText(context, "No se pudo leer el texto. Inténtalo de nuevo.", Toast.LENGTH_LONG).show()
                 }
             }
@@ -1160,6 +1182,24 @@ fun ScannerApp() {
         )
     }
 
+    if (showOcrProgress) {
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("Extrayendo texto…") },
+            text = {
+                Column {
+                    LinearProgressIndicator(
+                        progress = { ocrProgress },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(ocrProgressText)
+                }
+            },
+            confirmButton = { }
+        )
+    }
+
     if (showOcrDialog) {
         AlertDialog(
             onDismissRequest = { showOcrDialog = false },
@@ -1194,7 +1234,7 @@ fun ScannerApp() {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                     Text(
-                        "Versión 2.0.4",
+                        "Versión 2.0.5",
                         color = androidx.compose.ui.graphics.Color.Gray,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
@@ -1575,7 +1615,7 @@ fun ScannerApp() {
                 TutorialScreen(onBack = { screen = Screen.Home })
             }
             Screen.About -> {
-                AboutScreen(version = "2.0.4", onBack = { screen = Screen.Home })
+                AboutScreen(version = "2.0.5", onBack = { screen = Screen.Home })
             }
             Screen.DocumentDetail -> {
                 val doc = selectedDocument
@@ -2590,7 +2630,11 @@ private fun CameraScreen(
     var torchOn by remember { mutableStateOf(false) }
     // Apagar la linterna al salir de la cámara (si no, queda encendida
     // hasta cerrar la app porque la cámara sigue vinculada al ciclo de vida).
-    androidx.compose.runtime.DisposableEffect(Unit) {
+    // Apagar la linterna al salir de la cámara. El efecto depende de
+    // cameraControl (no de Unit): si se crea cuando aún es null, el
+    // onDispose capturaba ese null y la luz quedaba prendida al pasar
+    // a Ajuste del borde o a los filtros.
+    androidx.compose.runtime.DisposableEffect(cameraControl) {
         onDispose {
             try { cameraControl?.enableTorch(false) } catch (_: Exception) { }
         }
@@ -3598,6 +3642,19 @@ private fun EtiquetaScreen(
 
     var imageSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
 
+    // Rectángulo real donde se dibuja la página dentro del Box
+    // (ContentScale.Fit): la imagen NO llena todo el Box cuando el
+    // aspecto difiere. La firma y los trazos se medían contra el Box
+    // entero, así que al guardar quedaban desplazados. Ahora se miden
+    // contra la imagen mostrada (dispW/dispH con su desplazamiento).
+    val dispScale = if (bitmap != null && imageSize.width > 0f && imageSize.height > 0f) {
+        minOf(imageSize.width / bitmap!!.width, imageSize.height / bitmap!!.height)
+    } else 1f
+    val dispW = (bitmap?.width ?: 0) * dispScale
+    val dispH = (bitmap?.height ?: 0) * dispScale
+    val dispOffX = (imageSize.width - dispW) / 2f
+    val dispOffY = (imageSize.height - dispH) / 2f
+
     // Commit pen strokes onto a bitmap copy (only on save, never during drawing)
     fun commitPenStrokes(base: Bitmap): Bitmap {
         if (penStrokes.isEmpty() && currentPenPoints.size < 2) return base
@@ -3612,7 +3669,7 @@ private fun EtiquetaScreen(
             val paint = android.graphics.Paint().apply {
                 color = if (stroke.isEraser) android.graphics.Color.WHITE else stroke.color
                 style = android.graphics.Paint.Style.STROKE
-                strokeWidth = stroke.size * (out.width / imageSize.width.coerceAtLeast(1f))
+                strokeWidth = stroke.size * (out.width / dispW.coerceAtLeast(1f))
                 strokeCap = android.graphics.Paint.Cap.ROUND
                 isAntiAlias = true
                 alpha = (stroke.opacity * 255 / 100).toInt()
@@ -3699,12 +3756,13 @@ private fun EtiquetaScreen(
         val matrix = android.graphics.Matrix()
         val sigW = base.width * 0.4f * sigScale
         val sigH = sigW * sig.height / sig.width
+        // Girar sobre el CENTRO de la firma, como lo muestra la vista
+        // previa (graphicsLayer gira sobre el centro). Antes giraba
+        // sobre la esquina (0,0) y la firma quedaba desplazada al guardar.
+        matrix.postTranslate(-sig.width / 2f, -sig.height / 2f)
         matrix.postScale(sigW / sig.width, sigH / sig.height)
         matrix.postRotate(sigRotation)
-        matrix.postTranslate(
-            sigCenter.x * base.width - sigW / 2f,
-            sigCenter.y * base.height - sigH / 2f
-        )
+        matrix.postTranslate(sigCenter.x * base.width, sigCenter.y * base.height)
         canvas.drawBitmap(sig, matrix, null)
         return out
     }
@@ -3999,20 +4057,20 @@ private fun EtiquetaScreen(
                             .pointerInput(isEraser, penColor, penSize, penOpacity, imageSize) {
                                 detectDragGestures(
                                     onDragStart = { offset ->
-                                        if (imageSize.width > 0 && imageSize.height > 0) {
+                                        if (dispW > 0 && dispH > 0) {
                                             currentPenPoints = listOf(
                                                 Offset(
-                                                    (offset.x / imageSize.width).coerceIn(0f, 1f),
-                                                    (offset.y / imageSize.height).coerceIn(0f, 1f)
+                                                    ((offset.x - dispOffX) / dispW).coerceIn(0f, 1f),
+                                                    ((offset.y - dispOffY) / dispH).coerceIn(0f, 1f)
                                                 )
                                             )
                                         }
                                     },
                                     onDrag = { change, _ ->
-                                        if (imageSize.width > 0 && imageSize.height > 0) {
+                                        if (dispW > 0 && dispH > 0) {
                                             currentPenPoints = currentPenPoints + Offset(
-                                                (change.position.x / imageSize.width).coerceIn(0f, 1f),
-                                                (change.position.y / imageSize.height).coerceIn(0f, 1f)
+                                                ((change.position.x - dispOffX) / dispW).coerceIn(0f, 1f),
+                                                ((change.position.y - dispOffY) / dispH).coerceIn(0f, 1f)
                                             )
                                         }
                                     },
@@ -4036,8 +4094,8 @@ private fun EtiquetaScreen(
                             all.forEach { stroke ->
                                 val path = androidx.compose.ui.graphics.Path()
                                 stroke.points.forEachIndexed { i, pt ->
-                                    val x = pt.x * size.width
-                                    val y = pt.y * size.height
+                                    val x = dispOffX + pt.x * dispW
+                                    val y = dispOffY + pt.y * dispH
                                     if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
                                 }
                                 drawPath(
@@ -4092,13 +4150,13 @@ private fun EtiquetaScreen(
                     }
                     // Signature sticker overlay
                     val sig = sigBitmap
-                    if (sig != null && imageSize.width > 0) {
-                        val stickerW = imageSize.width * 0.4f * sigScale
+                    if (sig != null && dispW > 0 && dispH > 0) {
+                        val stickerW = dispW * 0.4f * sigScale
                         val stickerH = stickerW * sig.height / sig.width
-                        val cx = sigCenter.x * imageSize.width
-                        val cy = sigCenter.y * imageSize.height
-                        val widthMm = (stickerW / imageSize.width * 210f)
-                        val heightMm = (stickerH / imageSize.height * 297f)
+                        val cx = dispOffX + sigCenter.x * dispW
+                        val cy = dispOffY + sigCenter.y * dispH
+                        val widthMm = (stickerW / dispW * 210f)
+                        val heightMm = (stickerH / dispH * 297f)
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center
@@ -4122,11 +4180,11 @@ private fun EtiquetaScreen(
                                         detectDragGestures(
                                             onDragStart = { sigSelected = true },
                                             onDrag = { change, _ ->
-                                                if (imageSize.width > 0) {
+                                                if (dispW > 0 && dispH > 0) {
                                                     sigCenter = Offset(
-                                                        (sigCenter.x * imageSize.width + change.position.x - change.previousPosition.x) / imageSize.width,
-                                                        (sigCenter.y * imageSize.height + change.position.y - change.previousPosition.y) / imageSize.height
-                                                    ).let { Offset(it.x.coerceIn(0.05f, 0.95f), it.y.coerceIn(0.05f, 0.95f)) }
+                                                        (sigCenter.x + (change.position.x - change.previousPosition.x) / dispW).coerceIn(0.05f, 0.95f),
+                                                        (sigCenter.y + (change.position.y - change.previousPosition.y) / dispH).coerceIn(0.05f, 0.95f)
+                                                    )
                                                 }
                                             }
                                         )

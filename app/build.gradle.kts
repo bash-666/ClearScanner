@@ -25,11 +25,24 @@ android {
         applicationId = "com.clearscanner.app"
         minSdk = 28
         targetSdk = 37
-        versionCode = 33
-        versionName = "2.0.4"
+        versionCode = 34
+        versionName = "2.0.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
+
+    // Un APK por ABI (arm64-v8a y armeabi-v7a) en vez de uno solo con
+    // las librerías nativas de las dos: cada APK pesa casi la mitad.
+    // El workflow sube app/build/outputs/apk/release/*.apk, así que
+    // recoge los dos sin cambiar nada.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
+        }
     }
 
     androidResources {

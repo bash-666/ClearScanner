@@ -212,7 +212,7 @@ object OcrHelper {
         }
     }
 
-    suspend fun extractAll(pages: List<File>, logFile: File? = null, tessDir: File? = null, language: String = "spa+eng"): String {
+    suspend fun extractAll(pages: List<File>, logFile: File? = null, tessDir: File? = null, language: String = "spa+eng", onProgress: ((done: Int, total: Int) -> Unit)? = null): String {
         val sb = StringBuilder()
         pages.forEachIndexed { i, f ->
             sb.append("--- Página ${i + 1} ---\n")
@@ -241,6 +241,7 @@ object OcrHelper {
                 if (logFile != null) logOcrError(logFile, f.name, e)
             }
             sb.append("\n\n")
+            onProgress?.invoke(i + 1, pages.size)
         }
         return sb.toString()
     }
